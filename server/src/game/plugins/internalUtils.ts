@@ -439,6 +439,11 @@ export function spawnPlayer(
     };
 
     v2.set(player.pos, getSpawn());
+    // just a mini-hack to guarantee that the group spawn position is updated immediately
+    // ensures all followers spawn next to the leader rather than being split across the map.
+    if (player.group?.players[0] === player) {
+        player.group.spawnPosition = v2.copy(player.pos);
+    }
     player.game.grid.updateObject(player);
 }
 
