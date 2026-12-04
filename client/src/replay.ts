@@ -88,6 +88,7 @@ const keybinds = new Map<number, string>([
     [Key.X, "Toggle Crosshair Visibility"],
     [Key.Right, "Spectate Next Player"],
     [Key.Left, "Spectate Previous Player"],
+    [Key.N, "Anonymous Mode"],
 ]);
 
 type SeekCommand =
@@ -151,6 +152,9 @@ export class Replay {
     playerToMouseLen = new Map<number, number>();
 
     crosshairsVisible = false;
+
+    /** obscures all player names */
+    anonymousMode = false;
 
     constructor(
         buffer: Uint8Array<ArrayBuffer>,
@@ -426,7 +430,7 @@ export class Replay {
                 // but we only load a checkpoint when seeking forward if the checkpoint is closer to the target than current tick
                 // would be pointless work otherwise
                 if (
-                    targetTime < this.currentTime ||
+                    targetTime <= this.currentTime ||
                     checkpoint.totalElapsed > this.currentTime
                 ) {
                     this.game.m_objectCreator.m_clear();
@@ -604,11 +608,17 @@ export class Replay {
             });
 
             if (extraDirty) {
+                // intercepts all ticks to guarantee that across all UI displays and systems
+                // that the player's real name cannot show up in anonymous mode
+                const name = this.anonymousMode
+                    ? `Player ${String(playerId)}`
+                    : extra.name;
+
                 this.game.m_playerBarn.setPlayerInfo({
                     playerId,
                     teamId: extra.teamId,
                     groupId: extra.groupId,
-                    name: extra.name,
+                    name,
                     loadout: extra.loadout,
                 });
             }
@@ -897,6 +907,22 @@ export class Replay {
 
         if (this.game.m_input.keyPressed(Key.Escape)) {
             this.game.m_uiManager.toggleEscMenu();
+        }
+
+        if (this.game.m_input.keyPressed(Key.N)) {
+            this.anonymousMode = !this.anonymousMode;
+
+            // UI displays like the killfeed cannot dynamically update, so we're
+            // forced to restart the recording with anonymous mode turned on
+            // so it can intercept all the ticks and inject the anonymous names in
+            this.seekCommand = {
+                kind: "absolute",
+                amount: 0,
+            };
+
+            // this forces all spectating UI displays to update so on the next tick
+            // they use the anonymous name
+            this.toFreecam();
         }
 
         for (
