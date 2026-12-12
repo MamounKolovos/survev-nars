@@ -24,6 +24,11 @@ export type UpdateRegionBody = z.infer<typeof zUpdateRegionBody>;
 
 export interface SaveGameBody {
     matchData: (MatchDataTable & { ip: string; findGameIp: string })[];
+    replay?: {
+        version: number;
+        // base64 encoded nodejs Buffer
+        data: string;
+    };
 }
 
 export interface ServerGameConfig {

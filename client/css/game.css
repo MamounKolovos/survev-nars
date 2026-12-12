@@ -396,6 +396,11 @@ img {
   background-image: url(/img/gui/keyboard.svg);
 }
 
+.monitor-play-icon {
+  background-image: url(/img/gui/monitor-play.svg);
+  background-size: 25px;
+}
+
 #ui-game-tab-settings {
   display: block;
   height: initial;
@@ -418,6 +423,61 @@ img {
   height: 295px;
   overflow-y: scroll;
   pointer-events: all;
+}
+
+.replay-guide {
+  height: 349px;
+  overflow-y: scroll;
+  pointer-events: all;
+}
+
+.replay-guide .highlight {
+  font-weight: 700;
+  color: gold;
+}
+
+.replay-guide-keybinds {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.replay-guide-keybind-entry {
+  display: flex;
+  justify-content: "space-between";
+  align-items: "center";
+}
+
+.replay-guide-keybind-key {
+  flex: 1;
+}
+
+.replay-guide-keybind-description {
+  flex: 1;
+  /* margin-left: 100px; */
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.replay-guide-preview-btn {
+  display: block;
+  width: 100%;
+  height: 40px;
+  border: 0px;
+  border-radius: 5px;
+  box-sizing: border-box;
+  position: relative;
+  margin: auto;
+  margin-top: 5px;
+  margin-bottom: 5px;
+  color: white;
+  font-size: 16px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  background-color: #50afab;
+  border-bottom: 2px solid #387c79;
+  box-shadow: inset 0 -2px #387c79;
+  background-repeat: no-repeat;
+  cursor: pointer;
 }
 
 #ui-map-container {
@@ -2165,6 +2225,238 @@ img {
     transform-origin: bottom;
     transform: translateX(-50%) scale(0.85);
   }
+}
+
+#ui-replay-menu-wrapper {
+  position: absolute;
+  color: #fff;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+#ui-replay-menu {
+  position: relative;
+  pointer-events: all;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+
+#ui-replay-scrubber {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+}
+
+#ui-replay-track {
+  position: relative;
+  display: flex;
+}
+
+#replay-scrubber {
+  display: block;
+  min-width: 500px;
+  cursor: pointer;
+  margin: 0;
+}
+
+.ui-replay-event-marker-group {
+  position: absolute;
+  /* left: calc(var(--marker-progress) + 0px); */
+  left: calc(var(--marker-progress) * (100% - 16px) + 8px);
+  transform: translateX(-50%) translateY(-100%);
+  top: 0%;
+  opacity: 0;
+  transition: opacity 0.3s, transform 0.1s;
+
+  pointer-events: all;
+  cursor: pointer;
+}
+
+.ui-replay-event-marker-group:hover {
+  transform-origin: bottom center;
+  transform: translateX(-50%) translateY(-100%) scale(1.5);
+}
+
+#ui-replay-menu:hover .ui-replay-event-marker-group {
+  opacity: 1;
+}
+
+.ui-replay-event-marker {
+  position: relative;
+  width: 25px;
+  height: 25px;
+
+  /* background-color: rgba(0, 0, 0, 0.24); */
+  background-color: var(--marker-color);
+
+  background-size: contain;
+  background-image: var(--marker-icon);
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
+/* .ui-replay-cluster:hover .ui-replay-cluster-tooltip {
+  opacity: 1;
+} */
+
+.ui-replay-event-marker-extension {
+  /* width: 0;
+  height: 0;
+  border-left: 12.5px solid transparent;
+  border-right: 12.5px solid transparent;
+  border-top: 16px solid rgba(0, 0, 0, 0.24); */
+  width: 25px;
+  height: 16px;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  /* background-color: rgba(0, 0, 0, 0.24); */
+  background-color: var(--marker-color);
+}
+
+#replay-scrubber:hover::-webkit-slider-thumb {
+  transform: scale(1.5);
+}
+
+.ui-replay-row {
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+  padding: 2px 4px;
+}
+
+.ui-replay-group {
+  background: rgba(0, 0, 0, 0.24);
+  border-radius: 5px;
+
+  align-items: center;
+
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+}
+
+.ui-replay-button {
+  display: inline-block;
+  flex: 1;
+  min-width: 45px;
+  height: 25px;
+  text-align: center;
+  line-height: 25px;
+  /* background-size: contain; */
+  background-size: 18px 18px;
+  border-radius: 3px;
+
+  color: white;
+  font-size: 16px;
+  background-color: #50afab;
+  border-bottom: 1.5px solid #387c79;
+  box-shadow: inset 0 -2px #387c79;
+  cursor: pointer;
+}
+
+@keyframes copy-link-btn-toast {
+  0% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+  55% {
+    opacity: 1;
+    transform: translateY(-25px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-25px);
+  }
+}
+
+.copy-link-btn-toast {
+  animation: copy-link-btn-toast 550ms ease forwards;
+  position: absolute;
+  pointer-events: none;
+  font-size: 18px;
+  color: #7cfc00;
+}
+
+.btn-replay-pause {
+  background-image: url(/img/gui/replay-pause.svg);
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
+.btn-replay-play {
+  background-image: url(/img/gui/replay-play.svg);
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
+.btn-replay-restart {
+  background-image: url(/img/gui/replay-restart.svg);
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
+.btn-replay-seek-backward {
+  background-image: url(/img/gui/replay-seek-backward.svg);
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
+.btn-replay-seek-forward {
+  background-image: url(/img/gui/replay-seek-forward.svg);
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
+.btn-replay-toggle-layer {
+  background-image: url(/img/gui/replay-toggle-layer.svg);
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
+.btn-replay-to-freecam {
+  background-image: url(/img/gui/replay-to-freecam.svg);
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
+.btn-replay-copy-link {
+  background-image: url(/img/gui/replay-copy-link.svg);
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
+.btn-replay-download {
+  background-image: url(/img/gui/replay-download.svg);
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
+.btn-replay-seek-prev-event {
+  background-image: url(/img/gui/chevrons-left.svg);
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
+.btn-replay-seek-next-event {
+  background-image: url(/img/gui/chevrons-right.svg);
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
+.btn-replay-show-crosshair {
+  background-image: url(/img/gui/mouse-pointer-2.svg);
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
+.btn-replay-hide-crosshair {
+  background-image: url(/img/gui/mouse-pointer-2-off.svg);
+  background-repeat: no-repeat;
+  background-position: center;
 }
 
 #ui-equipped-ammo-wrapper {

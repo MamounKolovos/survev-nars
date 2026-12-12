@@ -22,6 +22,7 @@ import { InputHandler } from "./input";
 import { InputBindUi, InputBinds } from "./inputBinds";
 import { PingTest } from "./pingTest";
 import { proxy } from "./proxy";
+import { Replay } from "./replay";
 import { ResourceManager } from "./resources";
 import { SDK } from "./sdk";
 import { SiteInfo } from "./siteInfo";
@@ -35,12 +36,15 @@ import { ProfileUi } from "./ui/profileUi";
 import { TeamMenu } from "./ui/teamMenu";
 import { loadStaticDomImages } from "./ui/ui2";
 
+declare const API_URL: string;
+
 class Application {
     nameInput = $("#player-name-input-solo");
     serverSelect = $("#server-select-main");
     playMode0Btn = $("#btn-start-mode-0");
     playMode1Btn = $("#btn-start-mode-1");
     playMode2Btn = $("#btn-start-mode-2");
+    replayUploadBtn = $(".btn-upload");
     muteBtns = $(".btn-sound-toggle");
     aimLineBtn = $("#btn-game-aim-line");
     masterSliders = $<HTMLInputElement>(".sl-master-volume");
@@ -96,6 +100,8 @@ class Application {
     hasFocus = true;
     newsDisplayed = true;
 
+    replay?: Replay;
+
     constructor() {
         this.account = new Account(this.config);
         this.loadoutMenu = new LoadoutMenu(this.account, this.localization);
@@ -132,9 +138,28 @@ class Application {
         onLoadCompleteCb();
     }
 
-    tryLoad() {
+    async tryLoad() {
         if (this.domContentLoaded && this.configLoaded && !this.initialized) {
             this.initialized = true;
+
+            const gameId = helpers.getParameterByName("replay");
+            const isMainSite =
+                !IS_DEV && API_URL === `https://${window.location.hostname}`;
+            if (gameId && isMainSite) {
+                const res = await fetch(api.resolveUrl(`/api/replay/${gameId}/redirect`));
+
+                const data = (await res.json()) as { url: string } | { error: string };
+
+                if ("url" in data) {
+                    window.location.replace(data.url);
+                    return;
+                } else {
+                    console.error(data.error);
+                    this.showErrorModal("replay_not_found");
+                    return;
+                }
+            }
+
             // this should be this.config.config.teamAutofill = true???
             // this.config.teamAutoFill = true;
             if (device.mobile) {
@@ -167,6 +192,28 @@ class Application {
                 SDK.requestMidGameAd(() => {
                     this.tryQuickStartGame(2);
                 });
+            });
+
+            this.replayUploadBtn.on("click", () => {
+                const input = document.createElement("input");
+                input.type = "file";
+                input.accept = ".surv";
+                input.onchange = async () => {
+                    if (!input.files) return;
+                    if (!this.game) return;
+
+                    const file = input.files[0];
+                    const buffer = new Uint8Array(await file.arrayBuffer());
+                    try {
+                        this.replay = new Replay(buffer, this.game, { kind: "local" });
+                        this.replay.start();
+                    } catch (e) {
+                        console.error(e);
+                        this.showErrorModal("replay_invalid");
+                    }
+                };
+
+                input.click();
             });
 
             this.serverSelect.change(() => {
@@ -324,6 +371,11 @@ class Application {
                     this.pass.scheduleUpdatePass(this.game!.m_updatePassDelay);
                 }
                 this.game!.free();
+                if (this.replay) {
+                    this.replay.free();
+                    this.replay = undefined;
+                    window.history.replaceState("", "", "/");
+                }
                 this.errorMessage = this.localization.translate(errMsg || "");
                 this.teamMenu.onGameComplete();
                 this.ambience.onGameComplete(this.audioManager);
@@ -370,7 +422,42 @@ class Application {
             loadStaticDomImages();
 
             SDK.gameLoadComplete();
+
+            if (gameId) {
+                const replayBuffer = await this.fetchReplayBuffer(gameId);
+                if (replayBuffer) {
+                    try {
+                        const t = helpers.getParameterByName("t");
+                        const player = helpers.getParameterByName("player");
+                        this.replay = new Replay(replayBuffer, this.game, {
+                            kind: "server",
+                            gameId,
+                            playerId: player ? Number(player) : undefined,
+                            startSecond: t ? Number(t) : undefined,
+                        });
+                        this.replay.start();
+                    } catch (e) {
+                        console.error(e);
+                        this.showErrorModal("replay_invalid");
+                    }
+                } else {
+                    this.showErrorModal("replay_not_found");
+                }
+            }
         }
+    }
+
+    async fetchReplayBuffer(
+        gameId: string,
+    ): Promise<Uint8Array<ArrayBuffer> | undefined> {
+        const res = await fetch(api.resolveUrl(`/api/replay/${gameId}`));
+
+        if (!res.ok) {
+            return undefined;
+        }
+
+        const buffer = await res.arrayBuffer();
+        return new Uint8Array(buffer);
     }
 
     onUnload() {
@@ -844,6 +931,9 @@ class Application {
             // TODO: translate those?
             behind_proxy: this.localization.translate("index-behind-proxy"),
             ip_banned: `Your IP has been banned`,
+            replay_not_found: "Replay not found or unavailable.",
+            replay_invalid:
+                "This replay is either corrupted or the recording is out of date",
         };
         const text = typeText[err];
 
@@ -878,7 +968,11 @@ class Application {
                 this.setAppActive(false);
                 this.setPlayLockout(true);
             }
-            this.game.update(dt);
+            if (this.replay) {
+                this.replay.update(dt);
+            } else {
+                this.game.update(dt);
+            }
         }
 
         // LoadoutDisplay update

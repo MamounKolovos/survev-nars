@@ -1,5 +1,10 @@
 import { defineSkin } from "../../utils/util";
-import type { Vec2 } from "../../utils/v2";
+import { type Vec2, v2 } from "../../utils/v2";
+
+export enum SpriteOrientation {
+    Up,
+    Right,
+}
 
 export interface MeleeDef {
     readonly type: "melee";
@@ -24,6 +29,10 @@ export interface MeleeDef {
     anim: {
         idlePose: string;
         attackAnims: string[];
+        deploy?: {
+            anims: string[];
+            duration: number;
+        };
     };
     sound: Record<string, string>;
     //  {
@@ -43,13 +52,24 @@ export interface MeleeDef {
         borderTint?: number;
         rot?: number;
         mirror?: boolean;
+        innerScale?: number;
     };
     baseType?: string;
     rarity?: number;
     lore?: string;
     noPotatoSwap?: boolean;
     noDropOnDeath?: boolean;
-    worldImg?: Img;
+    worldImg?: {
+        sprite: string;
+        pos: Vec2;
+        deployPos?: Vec2;
+        rot: number;
+        scale: Vec2;
+        tint: number;
+        leftHandOntop?: boolean;
+        renderOnHand?: boolean;
+        mirror?: boolean;
+    };
     hipImg?: Img;
     reflectSurface?: {
         equipped: {
@@ -70,11 +90,21 @@ export interface MeleeDef {
         // amount of time in seconds it takes to recharge once
         rechargeTime: number;
     };
+    idleEmitter?: string;
+    lootEmitter?: string;
+    // MUST be relative to the untransformed world image
+    bladeBounds?: {
+        min: Vec2;
+        max: Vec2;
+        // the direction the tip of the blade is facing
+        ori: SpriteOrientation;
+    };
 }
 
 export interface Img {
     sprite: string;
     pos: Vec2;
+    deployPos?: Vec2;
     rot: number;
     scale: Vec2;
     tint: number;
@@ -207,10 +237,15 @@ const BaseDefs: Record<string, MeleeDef> = {
         anim: {
             idlePose: "slash",
             attackAnims: ["slash", "fists"],
+            deploy: {
+                anims: ["spin", "rapidSpin", "swipeSpin"],
+                duration: 0.5,
+            },
         },
         sound: {
             pickup: "frag_pickup_01",
             swing: "knife_swing_01",
+            heavySwing: "heavy_swing_01",
             deploy: "knife_deploy_01",
             playerHit: "knife_hit_01",
         },
@@ -229,12 +264,21 @@ const BaseDefs: Record<string, MeleeDef> = {
                 x: 15.5,
                 y: -5,
             },
+            deployPos: {
+                x: 32,
+                y: 0,
+            },
             rot: 0.5 * Math.PI,
             scale: {
                 x: 0.35,
                 y: 0.35,
             },
             tint: 0xffffff,
+        },
+        bladeBounds: {
+            min: v2.create(9, 20),
+            max: v2.create(50, -20),
+            ori: SpriteOrientation.Right,
         },
     },
     bayonet: {
@@ -456,6 +500,11 @@ const BaseDefs: Record<string, MeleeDef> = {
             },
             tint: 0xffffff,
         },
+        bladeBounds: {
+            min: v2.create(-20, 17),
+            max: v2.create(12, -80),
+            ori: SpriteOrientation.Up,
+        },
     },
     saw: {
         name: "Saw",
@@ -652,12 +701,18 @@ const BaseDefs: Record<string, MeleeDef> = {
         anim: {
             idlePose: "meleeKatana",
             attackAnims: ["katanaSwing"],
+            deploy: {
+                anims: ["katanaInspect", "katanaFlourish"],
+                duration: 0.75,
+            },
         },
         sound: {
             pickup: "frag_pickup_01",
             swing: "medium_swing_01",
             deploy: "stow_weapon_01",
             playerHit: "knife_hit_01",
+            slash: "sword_slash_01",
+            unsheathe: "sword_unsheathe_01",
         },
         lootImg: {
             sprite: "loot-melee-katana.img",
@@ -674,6 +729,10 @@ const BaseDefs: Record<string, MeleeDef> = {
                 x: 52.5,
                 y: -2,
             },
+            deployPos: {
+                x: 52.5,
+                y: -2,
+            },
             rot: 3,
             scale: {
                 x: 0.35,
@@ -681,6 +740,11 @@ const BaseDefs: Record<string, MeleeDef> = {
             },
             tint: 0xffffff,
             leftHandOntop: true,
+        },
+        bladeBounds: {
+            min: v2.create(-30, 15),
+            max: v2.create(110, -9),
+            ori: SpriteOrientation.Right,
         },
     },
     naginata: {
@@ -739,6 +803,11 @@ const BaseDefs: Record<string, MeleeDef> = {
             tint: 0xffffff,
             leftHandOntop: true,
         },
+        bladeBounds: {
+            min: v2.create(49, 25),
+            max: v2.create(170, -5),
+            ori: SpriteOrientation.Right,
+        },
     },
     stonehammer: {
         name: "Stone Hammer",
@@ -795,6 +864,63 @@ const BaseDefs: Record<string, MeleeDef> = {
             },
             tint: 0xffffff,
             leftHandOntop: true,
+        },
+    },
+    iceaxe: {
+        name: "Ice Axe",
+        type: "melee",
+        quality: 1,
+        armorPiercing: true,
+        stonePiercing: true,
+        autoAttack: false,
+        switchDelay: 0.25,
+        damage: 44,
+        obstacleDamage: 2.4,
+        headshotMult: 1,
+        attack: {
+            offset: {
+                x: 1.4,
+                y: 0,
+            },
+            rad: 1.3,
+            damageTimes: [0.21],
+            cooldownTime: 0.4,
+        },
+        speed: {
+            equip: 1,
+        },
+        lootImg: {
+            sprite: "loot-melee-ice_pick.img",
+            tint: 0xffffff,
+            border: "loot-circle-outer-02.img",
+            borderTint: 0xffffff,
+            scale: 0.3,
+            mirror: true,
+            rot: 2.35619,
+        },
+        worldImg: {
+            sprite: "loot-melee-ice_pick.img",
+            pos: {
+                x: -12.5,
+                y: -10,
+            },
+            rot: 1.2,
+            scale: {
+                x: 0.4,
+                y: 0.4,
+            },
+            tint: 0xffffff,
+            leftHandOntop: true,
+        },
+        anim: {
+            idlePose: "meleeTwoHanded",
+            attackAnims: ["axeSwing"],
+        },
+        sound: {
+            pickup: "heavy_pickup_01",
+            swing: "medium_swing_01",
+            deploy: "stow_weapon_01",
+            playerHit: "knife_hit_01",
         },
     },
     hook: {
@@ -1050,6 +1176,181 @@ const BaseDefs: Record<string, MeleeDef> = {
             tint: 0xffffff,
         },
     },
+    cutlass: {
+        name: "Cutlass",
+        type: "melee",
+        quality: 1,
+        cleave: true,
+        autoAttack: false,
+        switchDelay: 0.25,
+        damage: 30,
+        obstacleDamage: 1,
+        headshotMult: 1,
+        attack: {
+            offset: {
+                x: 2.25,
+                y: 0,
+            },
+            rad: 1.75,
+            damageTimes: [0.1],
+            cooldownTime: 0.225,
+        },
+        speed: {
+            equip: 1,
+        },
+        anim: {
+            idlePose: "cutlass",
+            attackAnims: ["cut", "cutReverse"],
+        },
+        sound: {
+            pickup: "frag_pickup_01",
+            swing: "knife_swing_01",
+            deploy: "knife_deploy_01",
+            playerHit: "knife_hit_01",
+        },
+        lootImg: {
+            sprite: "loot-melee-cutlass.img",
+            tint: 0xffffff,
+            border: "loot-circle-outer-02.img",
+            borderTint: 0xffffff,
+            scale: 0.3,
+            rot: 0.9,
+        },
+        worldImg: {
+            sprite: "loot-melee-cutlass.img",
+            pos: {
+                x: 2.5,
+                y: -75,
+            },
+            rot: 1.885,
+            scale: {
+                x: 0.325,
+                y: 0.325,
+            },
+            tint: 0xffffff,
+        },
+    },
+    lasr_swrd_01: {
+        name: "Lasr Swrd",
+        type: "melee",
+        quality: 1,
+        armorPiercing: true,
+        stonePiercing: true,
+        autoAttack: false,
+        switchDelay: 0.25,
+        damage: 50,
+        obstacleDamage: 1,
+        headshotMult: 1,
+        attack: {
+            offset: { x: 2, y: 0 },
+            rad: 2.1,
+            damageTimes: [0.4],
+            cooldownTime: 0.6,
+        },
+        speed: {
+            equip: 1,
+        },
+        anim: {
+            idlePose: "meleeLasrSwrd",
+            attackAnims: ["lasrSwrdSwing"],
+        },
+        sound: {
+            pickup: "heavy_pickup_01",
+            swing: "lasr_swrd_swing_01",
+            deploy: "stow_weapon_01",
+            playerHit: "hammer_hit_01",
+        },
+        lootImg: {
+            sprite: "loot-melee-lasr-sword-01.img",
+            tint: 0xffffff,
+            border: "loot-circle-outer-02.img",
+            borderTint: 0xffffff,
+            scale: 0.3,
+            mirror: true,
+            rot: 0.0,
+        },
+        worldImg: {
+            sprite: "player-melee-lasr-sword-01.img",
+            pos: { x: 110.0, y: -2.0 },
+            rot: 0.0,
+            scale: { x: 0.15, y: 0.15 },
+            tint: 0xffffff,
+            leftHandOntop: true,
+        },
+    },
+    sai: {
+        name: "Sai",
+        type: "melee",
+        rarity: 4,
+        quality: 0,
+        autoAttack: true,
+        switchDelay: 0.25,
+        damage: 19,
+        obstacleDamage: 1,
+        headshotMult: 1,
+        noPotatoSwap: true,
+        noDropOnDeath: true,
+        attack: {
+            offset: {
+                x: 2.5,
+                y: 0,
+            },
+            rad: 1.2,
+            damageTimes: [0.1, 0.3, 0.4],
+            cooldownTime: 0.6,
+        },
+        speed: {
+            equip: 1,
+        },
+        anim: {
+            idlePose: "sai",
+            // L: left, R: right, B: both
+            attackAnims: ["saiLRL", "saiBRR"],
+            deploy: {
+                anims: ["saiMirroredSpin"],
+                duration: 0.5,
+            },
+        },
+        sound: {
+            pickup: "frag_pickup_01",
+            swing: "knife_swing_01",
+            heavySwing: "heavy_swing_01",
+            deploy: "knife_deploy_01",
+            playerHit: "knife_hit_01",
+        },
+        lootImg: {
+            sprite: "loot-melee-sai.img",
+            tint: 0xffffff,
+            border: "loot-circle-outer-02.img",
+            borderTint: 0xffffff,
+            scale: 0.3,
+            rot: 0.78539816339,
+        },
+        worldImg: {
+            sprite: "player-melee-sai.img",
+            pos: {
+                x: 0,
+                y: -60,
+            },
+            deployPos: {
+                x: 0,
+                y: -60,
+            },
+            rot: 0.5 * Math.PI,
+            scale: {
+                x: 0.27,
+                y: 0.27,
+            },
+            tint: 0xffffff,
+            mirror: true,
+        },
+        //TODO: fix these if i ever add particles
+        bladeBounds: {
+            min: v2.create(-27, 35),
+            max: v2.create(27, -83),
+            ori: SpriteOrientation.Right,
+        },
+    },
 };
 
 const SkinDefs: Record<string, MeleeDef> = {
@@ -1118,6 +1419,62 @@ const SkinDefs: Record<string, MeleeDef> = {
         worldImg: {
             sprite: "loot-melee-karambit-drowned.img",
         },
+    }),
+    karambit_magma: defineMeleeSkin("karambit", {
+        name: "Karambit Magma",
+        rarity: 4,
+        noPotatoSwap: false,
+        anim: {
+            attackAnims: ["karambitMagmaSlash", "fists"],
+            deploy: {
+                anims: [
+                    "karambitMagmaSpin",
+                    "karambitMagmaRapidSpin",
+                    "karambitMagmaSwipeSpin",
+                ],
+            },
+        },
+        sound: {
+            fireSwing: "fire_swing_01",
+            deploy: "knife_deploy_01",
+        },
+        lootImg: {
+            sprite: "loot-melee-karambit-magma.img",
+        },
+        worldImg: {
+            sprite: "loot-melee-karambit-magma.img",
+        },
+        idleEmitter: "held_fire",
+        lootEmitter: "loot_fire",
+    }),
+    karambit_borealis: defineMeleeSkin("karambit", {
+        name: "Karambit Borealis",
+        rarity: 4,
+        lore: "Rend the skies asunder.",
+        noPotatoSwap: true,
+        lootImg: {
+            sprite: "loot-melee-karambit-borealis.img",
+        },
+        worldImg: {
+            sprite: "loot-melee-karambit-borealis.img",
+        },
+    }),
+    karambit_bubblegum: defineMeleeSkin("karambit", {
+        name: "Karambit Bubblegum",
+        rarity: 4,
+        noPotatoSwap: true,
+        anim: {
+            deploy: {
+                anims: ["spin", "rapidSpin"],
+            },
+        },
+        lootImg: {
+            sprite: "loot-melee-karambit-bubblegum.img",
+        },
+        worldImg: {
+            sprite: "loot-melee-karambit-bubblegum.img",
+        },
+        idleEmitter: "held_bubblegum",
     }),
     bayonet_rugged: defineMeleeSkin("bayonet", {
         name: "Bayonet Rugged",
@@ -1228,7 +1585,15 @@ const SkinDefs: Record<string, MeleeDef> = {
     }),
     katana_orchid: defineMeleeSkin("katana", {
         name: "Katana Orchid",
+        damage: 15,
+        noDropOnDeath: true,
         quality: 1,
+        anim: {
+            attackAnims: ["katanaOrchidSwing"],
+            deploy: {
+                anims: ["katanaOrchidInspect", "katanaOrchidFlourish"],
+            },
+        },
         lootImg: { sprite: "loot-melee-katana-orchid.img" },
         worldImg: {
             sprite: "loot-melee-katana-orchid.img",
@@ -1325,6 +1690,44 @@ const SkinDefs: Record<string, MeleeDef> = {
             amount: 1,
             rechargeTime: 5,
         },
+    }),
+    naginata_daemon: defineMeleeSkin("naginata", {
+        name: "Naginata Daemon",
+        lootImg: { sprite: "loot-melee-naginata-daemon.img" },
+        worldImg: { sprite: "loot-melee-naginata-daemon.img" },
+    }),
+    cutlass_gold: defineMeleeSkin("cutlass", {
+        name: "Gold Cutlass",
+        noPotatoSwap: true,
+        damage: 35,
+        perk: "pirate",
+        lootImg: { sprite: "loot-melee-cutlass-gold.img" },
+        worldImg: { sprite: "loot-melee-cutlass-gold.img" },
+    }),
+    lasr_swrd_02: defineMeleeSkin("lasr_swrd_01", {
+        lootImg: { sprite: "loot-melee-lasr-sword-02.img" },
+        worldImg: { sprite: "player-melee-lasr-sword-02.img" },
+    }),
+    lasr_swrd_03: defineMeleeSkin("lasr_swrd_01", {
+        lootImg: { sprite: "loot-melee-lasr-sword-03.img" },
+        worldImg: { sprite: "player-melee-lasr-sword-03.img" },
+    }),
+    magma_sai: defineMeleeSkin("sai", {
+        lootImg: { sprite: "loot-melee-magma-sai.img" },
+        worldImg: { sprite: "player-melee-magma-sai.img" },
+    }),
+    orchid_sai: defineMeleeSkin("sai", {
+        lootImg: { sprite: "loot-melee-orchid-sai.img" },
+        worldImg: { sprite: "player-melee-orchid-sai.img" },
+    }),
+    golden_sai: defineMeleeSkin("sai", {
+        rarity: 5,
+        lootImg: { sprite: "loot-melee-golden-sai.img" },
+        worldImg: { sprite: "player-melee-golden-sai.img" },
+    }),
+    frozen_sai: defineMeleeSkin("sai", {
+        lootImg: { sprite: "loot-melee-frozen-sai.img" },
+        worldImg: { sprite: "player-melee-frozen-sai.img" },
     }),
 };
 

@@ -1,4 +1,4 @@
-import { TeamMode } from "../../../shared/gameConfig";
+import { GameConfig, TeamMode } from "../../../shared/gameConfig";
 import * as net from "../../../shared/net/net";
 import { math } from "../../../shared/utils/math";
 import { v2 } from "../../../shared/utils/v2";
@@ -30,6 +30,7 @@ import { ProjectileBarn } from "./objects/projectile";
 import { SmokeBarn } from "./objects/smoke";
 import { PluginManager } from "./pluginManager";
 import { Profiler } from "./profiler";
+import { Recorder } from "./replay";
 
 export interface JoinTokenData {
     expiresAt: number;
@@ -112,6 +113,8 @@ export class Game {
 
     profiler = new Profiler();
 
+    recorder?: Recorder;
+
     constructor(
         id: string,
         config: ServerGameConfig,
@@ -164,6 +167,10 @@ export class Game {
                 this.playerBarn.addTeam(i);
             }
         }
+
+        if (Config.replaysEnabled) {
+            this.recorder = new Recorder(this);
+        }
     }
 
     async init() {
@@ -198,6 +205,12 @@ export class Game {
         if (!this.started) {
             this.started = this.modeManager.isGameStarted();
             if (this.started) {
+                // no point recording an empty game
+                if (this.recorder) {
+                    this.recorder.start();
+                    this.logger.info("Recording started");
+                }
+
                 this.pluginManager.emit("gameStarted", { game: this });
                 this.gas.advanceGasStage();
             }
@@ -306,6 +319,7 @@ export class Game {
 
         // serialize objects and send msgs
         this.objectRegister.serializeObjs();
+        this.recorder?.recordTick();
         this.playerBarn.sendMsgs();
 
         //
@@ -555,6 +569,7 @@ export class Game {
                 this.closeSocket(player.socketId);
             }
         }
+        this.recorder?.stop();
         this.logger.info("Game Ended");
         this.updateData();
         this._saveGameToDatabase();
@@ -603,36 +618,43 @@ export class Game {
         // to avoid blocking the game from being GC'd until this request is done
         // and opening a database in each process if it fails
         // etc
+        const replay = this.recorder
+            ? {
+                  version: GameConfig.replayVersion,
+                  data: Buffer.from(this.recorder.getBuffer().buffer).toString("base64"),
+              }
+            : undefined;
         const res = await fetchApiServer<SaveGameBody, { error: string }>(
             "private/save_game",
             {
                 matchData: values,
+                replay,
             },
         );
 
-        if (!res || res.error) {
-            this.logger.warn(`Failed to save game data, saving locally instead`);
+        // if (!res || res.error) {
+        //     this.logger.warn(`Failed to save game data, saving locally instead`);
 
-            // we dump the game  to a local db if we failed to save;
-            // avoid importing sqlite and creating the database at process startup
-            // since this code should rarely run anyway
-            const sqliteDb = (await import("better-sqlite3")).default(
-                "lost_game_data.db",
-            );
+        //     // we dump the game  to a local db if we failed to save;
+        //     // avoid importing sqlite and creating the database at process startup
+        //     // since this code should rarely run anyway
+        //     const sqliteDb = (await import("better-sqlite3")).default(
+        //         "lost_game_data.db",
+        //     );
 
-            sqliteDb
-                .prepare(`
-                    CREATE TABLE IF NOT EXISTS lost_game_data (
-                        id INTEGER PRIMARY KEY AUTOINCREMENT,
-                        data TEXT NOT NULL,
-                        timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
-                    )
-                `)
-                .run();
+        //     sqliteDb
+        //         .prepare(`
+        //             CREATE TABLE IF NOT EXISTS lost_game_data (
+        //                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+        //                 data TEXT NOT NULL,
+        //                 timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
+        //             )
+        //         `)
+        //         .run();
 
-            sqliteDb
-                .prepare("INSERT INTO lost_game_data (data) VALUES (?)")
-                .run(JSON.stringify(values));
-        }
+        //     sqliteDb
+        //         .prepare("INSERT INTO lost_game_data (data) VALUES (?)")
+        //         .run(JSON.stringify(values));
+        // }
     }
 }

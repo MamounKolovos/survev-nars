@@ -1,7 +1,10 @@
 import * as PIXI from "pixi.js-legacy";
 import { GameObjectDefs, type LootDef } from "../../../shared/defs/gameObjectDefs";
 import type { GunDef } from "../../../shared/defs/gameObjects/gunDefs";
-import type { MeleeDef } from "../../../shared/defs/gameObjects/meleeDefs";
+import {
+    type MeleeDef,
+    SpriteOrientation,
+} from "../../../shared/defs/gameObjects/meleeDefs";
 import type { OutfitDef } from "../../../shared/defs/gameObjects/outfitDefs";
 import type { RoleDef } from "../../../shared/defs/gameObjects/roleDefs";
 import type { ThrowableDef } from "../../../shared/defs/gameObjects/throwableDefs";
@@ -39,10 +42,11 @@ import { device } from "../device";
 import { errorLogManager } from "../errorLogs";
 import type { Ctx } from "../game";
 import { helpers } from "../helpers";
+import type { InputHandler } from "../input";
 import type { SoundHandle } from "../lib/createJS";
 import type { Map } from "../map";
 import type { Renderer } from "../renderer";
-import type { UiManager2 } from "../ui/ui2";
+import { type UiManager2, getHealthColor } from "../ui/ui2";
 import type {
     BackpackDef,
     BoostDef,
@@ -101,6 +105,28 @@ function createSprite() {
     sprite.tint = 0xffffff;
     sprite.visible = false;
     return sprite;
+}
+
+function moveBefore(
+    container: PIXI.Container,
+    child: PIXI.DisplayObject,
+    target: PIXI.DisplayObject,
+): void {
+    const from = container.getChildIndex(child);
+    const to = container.getChildIndex(target);
+
+    container.setChildIndex(child, from < to ? to - 1 : to);
+}
+
+function moveAfter(
+    container: PIXI.Container,
+    child: PIXI.DisplayObject,
+    target: PIXI.DisplayObject,
+): void {
+    const from = container.getChildIndex(child);
+    const to = container.getChildIndex(target);
+
+    container.setChildIndex(child, from < to ? to : to + 1);
 }
 
 const desktopZoomRads = Object.values(GameConfig.scopeZoomRadius.desktop);
@@ -163,6 +189,7 @@ class Gun {
 }
 
 export interface AnimCtx {
+    camera: Camera;
     playerBarn: PlayerBarn;
     map: Map;
     audioManager: AudioManager;
@@ -189,6 +216,8 @@ export class Player implements AbstractObject {
     __type!: ObjectType.Player;
     active!: boolean;
 
+    isFreecam = false;
+
     bodySprite = createSprite();
     chestSprite = createSprite();
     flakSprite = createSprite();
@@ -205,6 +234,7 @@ export class Player implements AbstractObject {
     gunRSprites = new Gun();
     objectLSprite = createSprite();
     objectRSprite = createSprite();
+    mirroredMeleeSprite = createSprite();
     meleeSprite = createSprite();
     bodySubmergeSprite = createSprite();
     handLSubmergeSprite = createSprite();
@@ -213,6 +243,7 @@ export class Player implements AbstractObject {
     footRSubmergeSprite = createSprite();
     bodyEffectSprite = createSprite();
     patchSprite = createSprite();
+    accessorySprite = createSprite();
     handLContainer = new PIXI.Container();
     handRContainer = new PIXI.Container();
 
@@ -223,6 +254,10 @@ export class Player implements AbstractObject {
 
     container = new PIXI.Container();
     nameText = createPlayerNameText();
+
+    healthBar = new PIXI.Graphics();
+    healthBarDirty = false;
+
     auraContainer = new PIXI.Container();
     auraCircle = createSprite();
 
@@ -275,6 +310,9 @@ export class Player implements AbstractObject {
     hasteEmitter: Emitter | null = null;
     passiveHealEmitter: Emitter | null = null;
     impulseGlovesAuraEmitter: Emitter | null = null;
+    meleeIdleEmitter: Emitter | null = null;
+    meleeStreakEmitter: Emitter | null = null;
+    outfitEmitter: Emitter | null = null;
     downed = false;
     wasDowned = false;
     bleedTicker = 0;
@@ -396,6 +434,7 @@ export class Player implements AbstractObject {
         this.footRSprite.addChild(this.footRSubmergeSprite);
 
         this.handLContainer.addChild(this.gunLSprites.container);
+        this.handLContainer.addChild(this.mirroredMeleeSprite);
         this.handLContainer.addChild(this.handLSprite);
         this.handLContainer.addChild(this.objectLSprite);
 
@@ -415,6 +454,7 @@ export class Player implements AbstractObject {
         this.bodyContainer.addChild(this.flakSprite);
         this.bodyContainer.addChild(this.steelskinSprite);
         this.bodyContainer.addChild(this.hipSprite);
+        this.bodyContainer.addChild(this.accessorySprite);
         this.bodyContainer.addChild(this.patchSprite);
         this.bodyContainer.addChild(this.bodyEffectSprite);
         this.bodyContainer.addChild(this.handLContainer);
@@ -425,6 +465,7 @@ export class Player implements AbstractObject {
         this.container.addChild(this.bodyContainer);
 
         this.container.addChild(this.nameText);
+        this.container.addChild(this.healthBar);
 
         this.auraContainer.addChild(this.auraCircle);
 
@@ -534,6 +575,21 @@ export class Player implements AbstractObject {
             this.impulseGlovesAuraEmitter.stop();
             this.impulseGlovesAuraEmitter = null;
         }
+
+        if (this.meleeIdleEmitter) {
+            this.meleeIdleEmitter.stop();
+            this.meleeIdleEmitter = null;
+        }
+
+        if (this.meleeStreakEmitter) {
+            this.meleeStreakEmitter.stop();
+            this.meleeStreakEmitter = null;
+        }
+
+        if (this.outfitEmitter) {
+            this.outfitEmitter.stop();
+            this.outfitEmitter = null;
+        }
     }
 
     m_updateData(
@@ -605,6 +661,7 @@ export class Player implements AbstractObject {
 
         if (data.healthDirty) {
             this.m_localData.m_health = data.health;
+            this.healthBarDirty = true;
         }
 
         if (data.boostDirty) {
@@ -716,7 +773,11 @@ export class Player implements AbstractObject {
     }
 
     canInteract(map: Map) {
-        return !this.m_netData.m_dead && (!map.perkMode || this.m_netData.m_role);
+        return (
+            !this.m_netData.m_dead &&
+            (!map.perkMode || this.m_netData.m_role) &&
+            !this.isFreecam
+        );
     }
 
     m_updatePerks(
@@ -799,6 +860,11 @@ export class Player implements AbstractObject {
         displayingStats: boolean,
         isSpectating: boolean,
     ) {
+        // not a real player so it doesn't make sense for it to get updated like one
+        if (this.isFreecam) {
+            return;
+        }
+
         const curWeapDef = GameObjectDefs[this.m_netData.m_activeWeapon];
         const isActivePlayer = this.__id == activeId;
         const activePlayer = playerBarn.getPlayerById(activeId)!;
@@ -816,13 +882,21 @@ export class Player implements AbstractObject {
             const posT = math.clamp(this.posInterpTicker / camera.m_interpInterval, 0, 1);
             this.m_visualPos = v2.lerp(posT, this.m_visualPosOld, this.m_pos);
 
-            this.dirInterpolationTicker += dt;
-            const dirT = math.clamp(
-                this.dirInterpolationTicker / camera.m_interpInterval,
-                0,
-                1,
-            );
-            this.m_visualDir = v2.lerp(dirT, this.m_visualDirOld, this.m_dir);
+            // no need to interpolate if client has full control over its own rotation
+            if (
+                !camera.m_localRotationEnabled ||
+                !isActivePlayer ||
+                isSpectating ||
+                displayingStats
+            ) {
+                this.dirInterpolationTicker += dt;
+                const dirT = math.clamp(
+                    this.dirInterpolationTicker / camera.m_interpInterval,
+                    0,
+                    1,
+                );
+                this.m_visualDir = v2.lerp(dirT, this.m_visualDirOld, this.m_dir);
+            }
         } else {
             this.m_visualPos = v2.copy(this.m_pos);
             this.m_visualDir = v2.copy(this.m_dir);
@@ -863,7 +937,26 @@ export class Player implements AbstractObject {
         const playerInfo = playerBarn.getPlayerInfo(this.__id);
         const inSameGroup = playerInfo.groupId == activeGroupId;
         this.nameText.text = playerInfo.name;
-        this.nameText.visible = !isActivePlayer && inSameGroup;
+
+        const groupCount = Object.keys(playerBarn.groupInfo).length;
+        // makes all players of a group share a name color for visual clarity
+        if (activePlayer.isFreecam) {
+            const hue = playerInfo.groupId / (groupCount - 1);
+            const rgb = util.hsvToRgb(hue, 1, 1);
+            this.nameText.style.fill = util.rgbToInt(rgb);
+        } else {
+            this.nameText.style.fill = 65535;
+        }
+
+        this.nameText.visible =
+            !isActivePlayer && (inSameGroup || activePlayer.isFreecam);
+
+        // Update health bar
+        if (this.healthBarDirty) {
+            this.updateHealthBar();
+            this.healthBarDirty = false;
+        }
+        this.healthBar.visible = activePlayer.isFreecam;
 
         // Locate nearby obstacles that may play interaction effects
         let insideObstacle: Obstacle | null = null;
@@ -1175,6 +1268,61 @@ export class Player implements AbstractObject {
             this.hasteEmitter.zOrd = this.renderZOrd + 1;
         }
 
+        const wantsMeleeEmitter =
+            curWeapDef.type == "melee" &&
+            !!curWeapDef.idleEmitter &&
+            !this.m_netData.m_dead &&
+            !this.m_netData.m_downed &&
+            this.currentAnim() == Anim.None;
+
+        if (this.meleeIdleEmitter && (!wantsMeleeEmitter || weapTypeDirty)) {
+            this.meleeIdleEmitter.stop();
+            this.meleeIdleEmitter = null;
+        }
+
+        if (!this.meleeIdleEmitter && wantsMeleeEmitter) {
+            this.meleeIdleEmitter = particleBarn.addEmitter(curWeapDef.idleEmitter!, {
+                layer: this.layer,
+                bounds: {
+                    kind: "local",
+                    sample: (min: Vec2, max: Vec2) => {
+                        const bladeBounds = curWeapDef.bladeBounds!;
+
+                        const rMin =
+                            bladeBounds.ori == SpriteOrientation.Right
+                                ? min
+                                : v2.rotate(min, Math.PI / 2);
+                        const rMax =
+                            bladeBounds.ori == SpriteOrientation.Right
+                                ? max
+                                : v2.rotate(max, Math.PI / 2);
+
+                        const localOffset = util.randomPointInAabb({
+                            min: rMin,
+                            max: rMax,
+                        });
+                        const spriteOffset = v2.create(
+                            math.remap(
+                                localOffset.x,
+                                -1,
+                                1,
+                                bladeBounds.min.x,
+                                bladeBounds.max.x,
+                            ),
+                            math.remap(
+                                localOffset.y,
+                                -1,
+                                1,
+                                bladeBounds.min.y,
+                                bladeBounds.max.y,
+                            ),
+                        );
+                        return this.meleeToWorldSpace(spriteOffset, Bones.HandR, camera);
+                    },
+                },
+            });
+        }
+
         // Start effect
         if (
             !this.impulseGlovesAuraEmitter &&
@@ -1194,6 +1342,40 @@ export class Player implements AbstractObject {
             // Stop effect
             this.impulseGlovesAuraEmitter.stop();
             this.impulseGlovesAuraEmitter = null;
+        }
+
+        const outfitDef = GameObjectDefs[this.m_netData.m_outfit] as OutfitDef;
+        const wantsOutfitEmitter =
+            !!outfitDef.emitter &&
+            // self explanatory
+            !this.m_netData.m_dead &&
+            // no particular reason
+            !this.m_netData.m_downed &&
+            // too visually noisy
+            !this.useItemEmitter &&
+            !this.hasteEmitter &&
+            !this.passiveHealEmitter;
+
+        // stop if you don't want the current outfit emitter anymore
+        // if you want to switch to a new outfit emitter you must stop the current one
+        if (
+            this.outfitEmitter &&
+            (!wantsOutfitEmitter || outfitDef.emitter != this.outfitEmitter.type)
+        ) {
+            this.outfitEmitter.stop();
+            this.outfitEmitter = null;
+        }
+
+        // if you don't have a current outfit emitter and you want one, start one
+        if (!this.outfitEmitter && wantsOutfitEmitter) {
+            this.outfitEmitter = particleBarn.addEmitter(outfitDef.emitter!);
+        }
+
+        if (this.outfitEmitter) {
+            this.outfitEmitter.pos = v2.add(this.m_pos, v2.create(0, 0.1));
+            this.outfitEmitter.bounds = { kind: "circle", radius: this.m_rad * 1.1 };
+            this.outfitEmitter.layer = this.renderLayer;
+            this.outfitEmitter.zOrd = this.renderZOrd + 1;
         }
 
         // Passive heal effect
@@ -1243,6 +1425,7 @@ export class Player implements AbstractObject {
         this.gunRecoilR = math.max(0, this.gunRecoilR - this.gunRecoilR * dt * 5 - dt);
 
         const xe: AnimCtx = {
+            camera,
             playerBarn,
             map,
             audioManager,
@@ -1275,6 +1458,38 @@ export class Player implements AbstractObject {
             }
         }
 
+        if (this.meleeStreakEmitter) {
+            const rightHand = this.bones[Bones.HandR];
+            const worldOffset = v2.create(
+                rightHand.pivot.x / camera.m_ppu,
+                -rightHand.pivot.y / camera.m_ppu,
+            );
+            const emitterPos = v2.add(
+                this.m_pos,
+                v2.rotate(worldOffset, Math.atan2(this.m_dir.y, this.m_dir.x)),
+            );
+
+            this.meleeStreakEmitter.pos = emitterPos;
+            this.meleeStreakEmitter.layer = this.renderLayer;
+            this.meleeStreakEmitter.zOrd = this.renderZOrd + 1;
+        }
+
+        if (this.meleeIdleEmitter) {
+            const rightHand = this.bones[Bones.HandR];
+            const worldOffset = v2.create(
+                rightHand.pivot.x / camera.m_ppu,
+                -rightHand.pivot.y / camera.m_ppu,
+            );
+            const emitterPos = v2.add(
+                this.m_pos,
+                v2.rotate(worldOffset, Math.atan2(this.m_dir.y, this.m_dir.x)),
+            );
+
+            this.meleeIdleEmitter.pos = emitterPos;
+            this.meleeIdleEmitter.layer = this.renderLayer;
+            this.meleeIdleEmitter.zOrd = this.renderZOrd + 1;
+        }
+
         if (this.impulseGlovesAuraEmitter) {
             const rightHand = this.bones[Bones.HandR];
             const offset = v2.create(
@@ -1303,7 +1518,7 @@ export class Player implements AbstractObject {
 
         this.updateAura(dt, isActivePlayer, activePlayer);
 
-        this.Zr();
+        this.Zr(inputBinds.input, camera, isActivePlayer, isSpectating, displayingStats);
 
         // @NOTE: There's an off-by-one frame issue for effects spawned earlier
         // in this frame that reference renderLayer / zOrd / zIdx. This issue is
@@ -1335,6 +1550,44 @@ export class Player implements AbstractObject {
         );
 
         this.isNew = false;
+    }
+
+    /**
+     * takes an offset in melee sprite space and converts it to world space
+     *
+     * useful for attaching particle emitters to certain parts of the melee sprite
+     */
+    meleeToWorldSpace(
+        offset: Vec2,
+        hand: Bones.HandL | Bones.HandR,
+        camera: Camera,
+    ): Vec2 {
+        const meleeSprite =
+            hand == Bones.HandR ? this.meleeSprite : this.mirroredMeleeSprite;
+
+        // melee space
+        const nativeOffset = v2.add(v2.neg(meleeSprite.pivot), offset);
+        const scaledOffset = v2.create(
+            nativeOffset.x * meleeSprite.scale.x,
+            nativeOffset.y * meleeSprite.scale.y,
+        );
+        const rotatedOffset = v2.rotate(scaledOffset, meleeSprite.rotation);
+
+        // bone space
+        const bonePose = this.bones[hand];
+        const boneOffset = v2.add(bonePose.pivot, rotatedOffset);
+        const boneSpaceOffset = v2.add(v2.rotate(boneOffset, bonePose.rot), bonePose.pos);
+
+        // world space
+        const worldOffset = v2.create(
+            boneSpaceOffset.x / camera.m_ppu,
+            -boneSpaceOffset.y / camera.m_ppu,
+        );
+        const pos = v2.add(
+            this.m_pos,
+            v2.rotate(worldOffset, Math.atan2(this.m_dir.y, this.m_dir.x)),
+        );
+        return pos;
     }
 
     render(camera: Camera, debug: DebugOptions) {
@@ -1518,16 +1771,22 @@ export class Player implements AbstractObject {
         const handTint = outfitDef.ghillie
             ? map.getMapDef().biome.colors.playerGhillie
             : outfitImg.handTint;
-        setHandSprite(this.handLSprite, outfitImg.handSprite, handTint);
-        setHandSprite(this.handRSprite, outfitImg.handSprite, handTint);
+        if (typeof outfitImg.handSprite == "string") {
+            setHandSprite(this.handLSprite, outfitImg.handSprite, handTint);
+            setHandSprite(this.handRSprite, outfitImg.handSprite, handTint);
+        } else {
+            setHandSprite(this.handLSprite, outfitImg.handSprite.left, handTint);
+            setHandSprite(this.handRSprite, outfitImg.handSprite.right, handTint);
+        }
 
         // Feet
         const setFootSprite = function (
             sprite: PIXI.Sprite,
+            img: string,
             tint: number,
             downed: boolean,
         ) {
-            sprite.texture = PIXI.Texture.from("player-feet-01.img");
+            sprite.texture = PIXI.Texture.from(img);
             sprite.scale.set(0.45, 0.45);
             sprite.rotation = Math.PI * 0.5;
             sprite.tint = tint;
@@ -1537,8 +1796,8 @@ export class Player implements AbstractObject {
         const footTint = outfitDef.ghillie
             ? map.getMapDef().biome.colors.playerGhillie
             : outfitImg.footTint;
-        setFootSprite(this.footLSprite, footTint, this.downed);
-        setFootSprite(this.footRSprite, footTint, this.downed);
+        setFootSprite(this.footLSprite, outfitImg.footSprite, footTint, this.downed);
+        setFootSprite(this.footRSprite, outfitImg.footSprite, footTint, this.downed);
 
         // Flak Jacket
         if (this.m_hasPerk("flak_jacket") && !outfitDef.ghillie) {
@@ -1635,14 +1894,14 @@ export class Player implements AbstractObject {
             this.hipSprite.visible = false;
         }
 
-        const R = GameObjectDefs[this.m_netData.m_activeWeapon] as
+        const weapDef = GameObjectDefs[this.m_netData.m_activeWeapon] as
             | GunDef
             | MeleeDef
             | ThrowableDef;
-        if (R.type == "gun") {
+        if (weapDef.type == "gun") {
             this.gunRSprites.setType(this.m_netData.m_activeWeapon, bodyScale);
             this.gunRSprites.setVisible(true);
-            if (R.isDual) {
+            if (weapDef.isDual) {
                 this.gunLSprites.setType(this.m_netData.m_activeWeapon, bodyScale);
                 this.gunLSprites.setVisible(true);
             } else {
@@ -1651,7 +1910,7 @@ export class Player implements AbstractObject {
             const L = this.bodyContainer.getChildIndex(this.handRContainer);
             const q = this.bodyContainer.getChildIndex(this.handRContainer);
             let F = L + 1;
-            if (this.gunRSprites.magTop || R.worldImg.handsBelow) {
+            if (this.gunRSprites.magTop || weapDef.worldImg.handsBelow) {
                 F = L - 1;
             }
             F = math.max(F, 0);
@@ -1659,7 +1918,9 @@ export class Player implements AbstractObject {
                 this.bodyContainer.addChildAt(this.handLContainer, F);
             }
             const j = this.handRContainer.getChildIndex(this.gunRSprites.container);
-            const N = R.worldImg.handsBelow ? this.handRContainer.children.length : 0;
+            const N = weapDef.worldImg.handsBelow
+                ? this.handRContainer.children.length
+                : 0;
             if (j != N) {
                 this.handRContainer.addChildAt(this.gunRSprites.container, N);
             }
@@ -1674,32 +1935,80 @@ export class Player implements AbstractObject {
                 this.bodyContainer.addChildAt(this.handLContainer, H);
                 this.bodyContainer.addChildAt(this.handRContainer, H);
             } else {
-                this.bodyContainer.addChild(this.handLContainer);
-                this.bodyContainer.addChild(this.handRContainer);
+                const bodyEffectIndex = this.bodyContainer.getChildIndex(
+                    this.bodyEffectSprite,
+                );
+                this.bodyContainer.setChildIndex(this.handLContainer, bodyEffectIndex);
+                this.bodyContainer.setChildIndex(this.handRContainer, bodyEffectIndex);
             }
         }
-        if (R.type == "melee" && this.m_netData.m_activeWeapon != "fists") {
-            const V = R.worldImg!;
-            this.meleeSprite.texture = PIXI.Texture.from(V.sprite);
-            this.meleeSprite.pivot.set(-V.pos.x, -V.pos.y);
-            this.meleeSprite.scale.set(V.scale.x / bodyScale, V.scale.y / bodyScale);
-            this.meleeSprite.rotation = V.rot;
-            this.meleeSprite.tint = V.tint;
-            this.meleeSprite.visible = true;
-            const U = this.handRContainer.getChildIndex(this.handRSprite);
-            const W = math.max(V.renderOnHand ? U + 1 : U - 1, 0);
-            if (this.handRContainer.getChildIndex(this.meleeSprite) != W) {
-                this.handRContainer.addChildAt(this.meleeSprite, W);
+        if (weapDef.type == "melee" && this.m_netData.m_activeWeapon != "fists") {
+            const worldImg = weapDef.worldImg!;
+            const applyMeleeSprite = (
+                meleeSprite: PIXI.Sprite,
+                handSprite: PIXI.Sprite,
+                handContainer: PIXI.Container<PIXI.DisplayObject>,
+            ) => {
+                meleeSprite.texture = PIXI.Texture.from(worldImg.sprite);
+
+                let pos: Vec2;
+                if (this.m_netData.m_animType == Anim.DeployMelee && worldImg.deployPos) {
+                    pos = worldImg.deployPos;
+                } else {
+                    pos = worldImg.pos;
+                }
+
+                meleeSprite.pivot.set(-pos.x, -pos.y);
+                meleeSprite.scale.set(
+                    worldImg.scale.x / bodyScale,
+                    worldImg.scale.y / bodyScale,
+                );
+                meleeSprite.rotation = worldImg.rot;
+                meleeSprite.tint = worldImg.tint;
+                meleeSprite.visible = true;
+                const handSpriteIndex = handContainer.getChildIndex(handSprite);
+                const meleeSpriteIndex = math.max(
+                    worldImg.renderOnHand ? handSpriteIndex + 1 : handSpriteIndex - 1,
+                    0,
+                );
+                if (handContainer.getChildIndex(meleeSprite) != meleeSpriteIndex) {
+                    handContainer.addChildAt(meleeSprite, meleeSpriteIndex);
+                }
+            };
+
+            applyMeleeSprite(this.meleeSprite, this.handRSprite, this.handRContainer);
+
+            // only makes sense for traditional non mirrored melees
+            const handRContainerIndex = this.bodyContainer.getChildIndex(
+                this.handRContainer,
+            );
+            const handLContainerIndex = math.max(
+                worldImg.leftHandOntop
+                    ? handRContainerIndex + 1
+                    : handRContainerIndex - 1,
+                0,
+            );
+            if (
+                this.bodyContainer.getChildIndex(this.handLContainer) !=
+                handLContainerIndex
+            ) {
+                this.bodyContainer.addChildAt(this.handLContainer, handLContainerIndex);
             }
-            const G = this.bodyContainer.getChildIndex(this.handRContainer);
-            const X = math.max(V.leftHandOntop ? G + 1 : G - 1, 0);
-            if (this.bodyContainer.getChildIndex(this.handLContainer) != X) {
-                this.bodyContainer.addChildAt(this.handLContainer, X);
+
+            if (worldImg.mirror) {
+                applyMeleeSprite(
+                    this.mirroredMeleeSprite,
+                    this.handLSprite,
+                    this.handLContainer,
+                );
+            } else {
+                this.mirroredMeleeSprite.visible = false;
             }
         } else {
             this.meleeSprite.visible = false;
+            this.mirroredMeleeSprite.visible = false;
         }
-        if (R.type == "throwable") {
+        if (weapDef.type == "throwable") {
             const K = function (
                 e: PIXI.Sprite,
                 t: {
@@ -1724,7 +2033,7 @@ export class Player implements AbstractObject {
                     e.visible = false;
                 }
             };
-            const Z = R.handImg?.[this.throwableState]!;
+            const Z = weapDef.handImg?.[this.throwableState]!;
             K(this.objectLSprite, Z.left);
             K(this.objectRSprite, Z.right);
         } else {
@@ -1737,6 +2046,7 @@ export class Player implements AbstractObject {
             this.gunLSprites.setVisible(false);
             this.gunRSprites.setVisible(false);
             this.meleeSprite.visible = false;
+            this.mirroredMeleeSprite.visible = false;
             this.objectLSprite.visible = false;
             this.objectRSprite.visible = false;
         }
@@ -1800,6 +2110,41 @@ export class Player implements AbstractObject {
         } else {
             this.visorSprite.visible = false;
         }
+
+        if (outfitImg.accessoryImg) {
+            const accessoryImg = outfitImg.accessoryImg;
+            this.accessorySprite.texture = PIXI.Texture.from(accessoryImg.sprite);
+            // hardcoded because all accessories were made with questionable dimensions
+            // as far as im aware, chestplates are the only thing that expand the player's body out
+            // might change in future
+            const multiplier = this.m_getChestLevel() > 0 ? 1.07692 : 1;
+            const scale = multiplier * accessoryImg.scale;
+            this.accessorySprite.scale.set(scale);
+
+            this.accessorySprite.position.set(accessoryImg.pos.x, accessoryImg.pos.y);
+            // prevents larger accessories from obscuring vest, pan, etc
+            this.accessorySprite.alpha = 0.85;
+            this.accessorySprite.visible = true;
+
+            const handLIndex = this.bodyContainer.getChildIndex(this.handLContainer);
+            const handRIndex = this.bodyContainer.getChildIndex(this.handRContainer);
+
+            const [highestHand, lowestHand] =
+                handLIndex > handRIndex
+                    ? [this.handLContainer, this.handRContainer]
+                    : [this.handRContainer, this.handLContainer];
+
+            if (this.downed) {
+                moveBefore(this.bodyContainer, this.accessorySprite, this.visorSprite);
+            } else if (accessoryImg.aboveHands) {
+                moveAfter(this.bodyContainer, this.accessorySprite, highestHand);
+            } else {
+                moveBefore(this.bodyContainer, this.accessorySprite, lowestHand);
+            }
+        } else {
+            this.accessorySprite.visible = false;
+        }
+
         this.bodyContainer.scale.set(bodyScale, bodyScale);
     }
 
@@ -1834,7 +2179,13 @@ export class Player implements AbstractObject {
         }
     }
 
-    Zr() {
+    Zr(
+        inputHandler: InputHandler,
+        camera: Camera,
+        isActivePlayer: boolean,
+        isSpectating: boolean,
+        displayingStats: boolean,
+    ) {
         const e = function (e: PIXI.Container, t: Pose) {
             e.position.set(t.pos.x, t.pos.y);
             e.pivot.set(-t.pivot.x, -t.pivot.y);
@@ -1853,7 +2204,24 @@ export class Player implements AbstractObject {
         }
         this.handLContainer.position.x -= this.gunRecoilL * 1.125;
         this.handRContainer.position.x -= this.gunRecoilR * 1.125;
-        this.bodyContainer.rotation = -Math.atan2(this.m_visualDir.y, this.m_visualDir.x);
+
+        if (
+            !device.mobile &&
+            camera.m_localRotationEnabled &&
+            isActivePlayer &&
+            !isSpectating &&
+            !displayingStats
+        ) {
+            this.bodyContainer.rotation = Math.atan2(
+                inputHandler.mousePos.y - window.innerHeight / 2,
+                inputHandler.mousePos.x - window.innerWidth / 2,
+            );
+        } else {
+            this.bodyContainer.rotation = -Math.atan2(
+                this.m_visualDir.y,
+                this.m_visualDir.x,
+            );
+        }
     }
 
     playActionStartEffect(
@@ -2089,6 +2457,16 @@ export class Player implements AbstractObject {
                 const o = a[i];
                 return t(o, o == "fists" && a.length == 1);
             }
+            case Anim.DeployMelee: {
+                const def = GameObjectDefs[this.m_netData.m_activeWeapon] as MeleeDef;
+
+                if (!def.anim.deploy) {
+                    return t("fists", true);
+                }
+
+                const type = util.randomElem(def.anim.deploy.anims);
+                return t(type, false);
+            }
             default:
                 return t("none", false);
         }
@@ -2111,8 +2489,9 @@ export class Player implements AbstractObject {
     }
 
     updateAnim(dt: number, AnimCtx: AnimCtx) {
-        if (this.anim.data.type == "none") {
-            this.playAnim(Anim.None, this.anim.seq);
+        if (this.anim.type != Anim.DeployMelee && this.anim.type != Anim.Melee) {
+            this.meleeStreakEmitter?.stop();
+            this.meleeStreakEmitter = null;
         }
         if (this.currentAnim() != Anim.None) {
             const ticker = this.anim.ticker;
@@ -2139,6 +2518,8 @@ export class Player implements AbstractObject {
             );
             const frameABones = frames[frameAIdx].bones;
             const frameBBones = frames[frameBIdx].bones;
+            const easingCallback = frames[frameBIdx].easing;
+            const lerpT = easingCallback ? easingCallback(t) : t;
             const mirror = this.anim.data.mirror;
             for (let i = 0; i < this.anim.bones.length; i++) {
                 const bones = this.anim.bones[i];
@@ -2148,7 +2529,9 @@ export class Player implements AbstractObject {
                 }
                 if (frameABones[bone] !== undefined && frameBBones[bone] !== undefined) {
                     bones.weight = frameAIdx == frameBIdx ? t : 1;
-                    bones.pose.copy(Pose.lerp(t, frameABones[bone]!, frameBBones[bone]!));
+                    bones.pose.copy(
+                        Pose.lerp(lerpT, frameABones[bone]!, frameBBones[bone]!),
+                    );
                     if (mirror) {
                         bones.pose.pos.y *= -1;
                         bones.pose.pivot.y *= -1;
@@ -2170,6 +2553,68 @@ export class Player implements AbstractObject {
                     );
                 }
             }
+
+            const curWeapDef = GameObjectDefs[this.m_netData.m_activeWeapon];
+            if (anim.streaks && curWeapDef.type == "melee") {
+                for (let i = 0; i < anim.streaks.length; i++) {
+                    const streak = anim.streaks[i];
+                    if (streak.startTime >= ticker && streak.startTime < f) {
+                        // stop old one if possible
+                        this.meleeStreakEmitter?.stop();
+                        this.meleeStreakEmitter = AnimCtx.particleBarn.addEmitter(
+                            streak.emitter,
+                            {
+                                layer: this.layer,
+                                bounds: {
+                                    kind: "local",
+                                    sample: (min: Vec2, max: Vec2) => {
+                                        const bladeBounds = curWeapDef.bladeBounds!;
+
+                                        const rMin =
+                                            bladeBounds.ori == SpriteOrientation.Right
+                                                ? min
+                                                : v2.rotate(min, Math.PI / 2);
+                                        const rMax =
+                                            bladeBounds.ori == SpriteOrientation.Right
+                                                ? max
+                                                : v2.rotate(max, Math.PI / 2);
+
+                                        const localOffset = util.randomPointInAabb({
+                                            min: rMin,
+                                            max: rMax,
+                                        });
+                                        const spriteOffset = v2.create(
+                                            math.remap(
+                                                localOffset.x,
+                                                -1,
+                                                1,
+                                                bladeBounds.min.x,
+                                                bladeBounds.max.x,
+                                            ),
+                                            math.remap(
+                                                localOffset.y,
+                                                -1,
+                                                1,
+                                                bladeBounds.min.y,
+                                                bladeBounds.max.y,
+                                            ),
+                                        );
+                                        return this.meleeToWorldSpace(
+                                            spriteOffset,
+                                            Bones.HandR,
+                                            AnimCtx.camera,
+                                        );
+                                    },
+                                },
+                            },
+                        );
+                    } else if (streak.endTime >= ticker && streak.endTime < f) {
+                        this.meleeStreakEmitter?.stop();
+                        this.meleeStreakEmitter = null;
+                    }
+                }
+            }
+
             if (w) {
                 this.playAnim(Anim.None, this.anim.seq);
             }
@@ -2240,64 +2685,65 @@ export class Player implements AbstractObject {
 
             // Obstacles
             const obstacles = animCtx.map?.m_obstaclePool.m_getPool()!;
-            for (let i = 0; i < obstacles.length; i++) {
-                const obstacle = obstacles[i];
-                if (
-                    !!obstacle.active &&
-                    !obstacle.dead &&
-                    !obstacle.isSkin &&
-                    obstacle.height >= GameConfig.player.meleeHeight &&
-                    util.sameLayer(obstacle.layer, this.layer & 1)
-                ) {
-                    let res = collider.intersectCircle(
-                        obstacle.collider,
-                        meleeCol.pos,
-                        meleeCol.rad,
-                    );
+            const nearbyObstacles = obstacles.filter(
+                (o) =>
+                    o.active &&
+                    !o.dead &&
+                    !o.isSkin &&
+                    o.height >= GameConfig.player.meleeHeight &&
+                    util.sameLayer(o.layer, this.layer & 1) &&
+                    !!collider.intersectCircle(o.collider, this.m_pos, meleeDist),
+            );
+            for (let i = 0; i < nearbyObstacles.length; i++) {
+                const obstacle = nearbyObstacles[i];
+                let res = collider.intersectCircle(
+                    obstacle.collider,
+                    meleeCol.pos,
+                    meleeCol.rad,
+                );
 
-                    // Certain melee weapons should perform a more expensive wall check
-                    // to not hit obstacles behind walls.
-                    // @ts-expect-error wallcheck not defined on meleeDefs
-                    if (meleeDef.cleave || meleeDef.wallCheck) {
-                        const meleeDir = v2.normalizeSafe(
-                            v2.sub(obstacle.pos, this.m_pos),
-                            v2.create(1, 0),
-                        );
-                        const wallCheck = collisionHelpers.intersectSegment(
-                            animCtx.map?.m_obstaclePool.m_getPool()!,
-                            this.m_pos,
-                            meleeDir,
-                            meleeDist,
-                            GameConfig.player.meleeHeight,
-                            this.layer,
-                            false,
-                        );
-                        if (wallCheck && wallCheck.id !== obstacle.__id) {
-                            res = null;
-                        }
+                // Certain melee weapons should perform a more expensive wall check
+                // to not hit obstacles behind walls.
+                // @ts-expect-error wallcheck not defined on meleeDefs
+                if (meleeDef.cleave || meleeDef.wallCheck) {
+                    const meleeDir = v2.normalizeSafe(
+                        v2.sub(obstacle.pos, this.m_pos),
+                        v2.create(1, 0),
+                    );
+                    const wallCheck = collisionHelpers.intersectSegment(
+                        nearbyObstacles,
+                        this.m_pos,
+                        meleeDir,
+                        meleeDist,
+                        GameConfig.player.meleeHeight,
+                        this.layer,
+                        false,
+                    );
+                    if (wallCheck && wallCheck.id !== obstacle.__id) {
+                        res = null;
                     }
-                    if (res) {
-                        const def = MapObjectDefs[obstacle.type] as ObstacleDef;
-                        const closestPt = v2.add(
-                            meleeCol.pos,
-                            v2.mul(v2.neg(res.dir), meleeCol.rad - res.pen),
-                        );
-                        const vel = v2.rotate(
-                            v2.mul(res.dir, 7.5),
-                            ((Math.random() - 0.5) * Math.PI) / 3,
-                        );
-                        hits.push({
-                            pen: res.pen,
-                            prio: 1,
-                            pos: closestPt,
-                            vel,
-                            layer: this.renderLayer,
-                            zOrd: this.renderZOrd,
-                            particle: def.hitParticle,
-                            sound: def.sound.punch,
-                            soundFn: "playGroup",
-                        });
-                    }
+                }
+                if (res) {
+                    const def = MapObjectDefs[obstacle.type] as ObstacleDef;
+                    const closestPt = v2.add(
+                        meleeCol.pos,
+                        v2.mul(v2.neg(res.dir), meleeCol.rad - res.pen),
+                    );
+                    const vel = v2.rotate(
+                        v2.mul(res.dir, 7.5),
+                        ((Math.random() - 0.5) * Math.PI) / 3,
+                    );
+                    hits.push({
+                        pen: res.pen,
+                        prio: 1,
+                        pos: closestPt,
+                        vel,
+                        layer: this.renderLayer,
+                        zOrd: this.renderZOrd,
+                        particle: def.hitParticle,
+                        sound: def.sound.punch,
+                        soundFn: "playGroup",
+                    });
                 }
             }
             const ourTeamId = animCtx.playerBarn?.getPlayerInfo(this.__id).teamId;
@@ -2478,6 +2924,36 @@ export class Player implements AbstractObject {
         this.bodyEffectSprite.visible = this.frozenTicker > 0;
     }
 
+    updateHealthBar() {
+        const width = 100;
+        const height = 10;
+        const x = -width / 2;
+        const y = 40;
+        const padding = 2;
+
+        const fillWidth = (this.m_localData.m_health / GameConfig.player.health) * width;
+
+        const rgbColor = getHealthColor(this.m_localData.m_health, this.downed);
+        const color = util.rgbToInt({ r: rgbColor[0], g: rgbColor[1], b: rgbColor[2] });
+
+        this.healthBar.clear();
+        this.healthBar
+            // outer bar
+            .beginFill(0x000000, 0.4)
+            .drawRoundedRect(
+                x - padding,
+                y - padding,
+                width + padding * 2,
+                height + padding * 2,
+                1,
+            )
+            .endFill()
+            // inner fill bar
+            .beginFill(color)
+            .drawRoundedRect(x, y, fillWidth, height, 1)
+            .endFill();
+    }
+
     addRecoil(amount: number, leftHand: boolean, rightHand: boolean) {
         if (leftHand) {
             this.gunRecoilL += amount;
@@ -2637,7 +3113,11 @@ export class PlayerBarn {
             // @HACK: Fix issue in non-faction mode when spectating and swapping
             // between teams. We don't want the old player indicators to fade out
             // after moving to the new team
-            if (!map.factionMode && playerInfo.teamId != activeInfo.teamId) {
+            if (
+                !map.factionMode &&
+                playerInfo.teamId != activeInfo.teamId &&
+                !activePlayer.isFreecam
+            ) {
                 status.minimapAlpha = 0;
             }
             status.minimapVisible = status.minimapAlpha > 0.01;

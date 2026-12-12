@@ -30,7 +30,7 @@ export function getConfig(isProduction: boolean, dir: string) {
         regions: {},
         proxies: {},
         modes: [
-            { mapName: "solos", teamMode: TeamMode.Solo, enabled: true },
+            { mapName: "main", teamMode: TeamMode.Solo, enabled: true },
             { mapName: "deathmatch", teamMode: TeamMode.Squad, enabled: true },
             { mapName: "forced_loot2", teamMode: TeamMode.Squad, enabled: true },
         ],
@@ -72,6 +72,7 @@ export function getConfig(isProduction: boolean, dir: string) {
             allowMockAccount: isDev,
         },
         defaultItems: {},
+        replaysEnabled: true,
     };
 
     const dirname = import.meta?.dirname || __dirname;

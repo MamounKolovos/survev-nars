@@ -1,4 +1,5 @@
 import { defineSkin } from "../../utils/util";
+import { type Vec2, v2 } from "../../utils/v2";
 
 export interface OutfitDef {
     readonly type: "outfit";
@@ -7,11 +8,17 @@ export interface OutfitDef {
         baseTint: number;
         baseSprite: string;
         handTint: number;
-        handSprite: string;
+        handSprite: string | { left: string; right: string };
         footTint: number;
         footSprite: string;
         backpackTint: number;
         backpackSprite: string;
+        accessoryImg?: {
+            sprite: string;
+            pos: Vec2;
+            scale: number;
+            aboveHands: boolean;
+        };
     };
     lootImg: {
         sprite: string;
@@ -31,6 +38,7 @@ export interface OutfitDef {
     obstacleType?: string;
     baseScale?: number;
     ghillie?: boolean;
+    emitter?: string;
 }
 
 function defineOutfitSkin(baseType: string, params: any) {
@@ -44,7 +52,10 @@ const BaseDefs: Record<string, OutfitDef> = {
             baseTint: 0xf8c574,
             baseSprite: "player-base-01.img",
             handTint: 0xf8c574,
-            handSprite: "player-hands-01.img",
+            handSprite: {
+                left: "player-hands-01.img",
+                right: "player-hands-01.img",
+            },
             footTint: 0xf8c574,
             footSprite: "player-feet-01.img",
             backpackTint: 0x816537,
@@ -914,6 +925,487 @@ const SkinDefs: Record<string, OutfitDef> = {
         },
         lootImg: {
             sprite: "loot-shirt-outfitWhite.img",
+            tint: 0xffffff,
+        },
+    }),
+    outfitWave: defineOutfitSkin("outfitBase", {
+        name: "Tidal Wave",
+        rarity: 1,
+        lore: "Send them to Davy Jones' locker.",
+        skinImg: {
+            baseTint: 0x1198ec,
+            baseSprite: "player-base-02.img",
+            handTint: 0xfdf5f1,
+            handSprite: "player-hands-02.img",
+            footTint: 0xfdf5f1,
+            footSprite: "player-feet-02.img",
+            backpackTint: 0x2178ae,
+            backpackSprite: "player-circle-base-01.img",
+        },
+        lootImg: {
+            sprite: "loot-shirt-outfitWave.img",
+            tint: 0xffffff,
+        },
+        teamId: 2,
+    }),
+    outfitEvent: defineOutfitSkin("outfitBase", {
+        name: "Event Winnr",
+        rarity: 1,
+        lore: "Shining beacons of the community.",
+        noDropOnDeath: true,
+        skinImg: {
+            baseTint: 0xffffff,
+            baseSprite: "player-base-outfitEvent.img",
+            handTint: 0xad7aeb,
+            handSprite: "player-hands-01.img",
+            footTint: 0xad7aeb,
+            footSprite: "player-feet-02.img",
+            backpackTint: 0xad7aeb,
+            backpackSprite: "player-circle-base-02.img",
+        },
+        lootImg: {
+            sprite: "loot-shirt-outfitEvent.img",
+            tint: 0xffffff,
+        },
+    }),
+    outfitSnow: defineOutfitSkin("outfitBase", {
+        name: "Snowed Over",
+        rarity: 1,
+        lore: "It's shirt weather!!",
+        skinImg: {
+            baseTint: 0xffffff,
+            baseSprite: "player-base-outfitSnow.img",
+            handTint: 0xffffff,
+            handSprite: "player-hands-outfitSnow.img",
+            footTint: 0xb2eaff,
+            footSprite: "player-feet-01.img",
+            backpackTint: 0x77c4dd,
+            backpackSprite: "player-circle-base-01.img",
+        },
+        lootImg: {
+            sprite: "loot-shirt-outfitSnow.img",
+            tint: 0xffffff,
+        },
+    }),
+    outfitBlackIce: defineOutfitSkin("outfitBase", {
+        name: "Black Ice",
+        rarity: 1,
+        skinImg: {
+            baseTint: 0x686d6e,
+            baseSprite: "player-base-02.img",
+            handTint: 0x414753,
+            handSprite: "player-hands-01.img",
+            footTint: 0x33333d,
+            footSprite: "player-feet-01.img",
+            backpackTint: 0x5e6473,
+            backpackSprite: "player-circle-base-01.img",
+        },
+        lootImg: {
+            sprite: "loot-shirt-01.img",
+            tint: 0x5e6473,
+        },
+    }),
+    outfitBeachCamo: defineOutfitSkin("outfitBase", {
+        name: "Beach Shored",
+        skinImg: {
+            baseTint: 0xedca7e,
+            baseSprite: "player-base-01.img",
+            handTint: 0xfae5b6,
+            handSprite: "player-hands-01.img",
+            footTint: 0xfae5b6,
+            footSprite: "player-feet-01.img",
+            backpackTint: 0x7c995b,
+            backpackSprite: "player-circle-base-01.img",
+        },
+        lootImg: {
+            sprite: "loot-shirt-01.img",
+            tint: 0xedca7e,
+        },
+    }),
+    outfitSunburn: defineOutfitSkin("outfitBase", {
+        name: "Sunburn",
+        noDropOnDeath: true,
+        rarity: 1,
+        skinImg: {
+            baseTint: 0xffffff,
+            baseSprite: "player-base-outfitSunburn.img",
+            handTint: 0xffffff,
+            handSprite: "player-hands-outfitSunburn.img",
+            footTint: 0xffffff,
+            footSprite: "player-feet-01.img",
+            backpackTint: 0xffffff,
+            backpackSprite: "player-back-outfitSunburn.img",
+        },
+        lootImg: {
+            sprite: "loot-shirt-outfitSunburn.img",
+            tint: 0xffffff,
+        },
+    }),
+    outfitToontooine: defineOutfitSkin("outfitBase", {
+        name: "Toontooine",
+        noDropOnDeath: true,
+        rarity: 5,
+        skinImg: {
+            baseTint: 0xffffff,
+            baseSprite: "player-base-outfitToontooine.img",
+            handTint: 0xffffff,
+            handSprite: "player-hands-outfitToontooine.img",
+            footTint: 0x4e4d4d,
+            footSprite: "player-feet-01.img",
+            backpackTint: 0xffffff,
+            backpackSprite: "player-back-outfitToontooine.img",
+        },
+        lootImg: {
+            sprite: "loot-shirt-outfitToontooine.img",
+            tint: 0xffffff,
+        },
+    }),
+    outfitBlueLava: defineOutfitSkin("outfitBase", {
+        name: "Blue Lava",
+        noDropOnDeath: true,
+        rarity: 5,
+        skinImg: {
+            baseTint: 0xffffff,
+            baseSprite: "player-base-outfitBlueLava.img",
+            handTint: 0xffffff,
+            handSprite: "player-hands-outfitBlueLava.img",
+            footTint: 0xffffff,
+            footSprite: "player-feet-01.img",
+            backpackTint: 0xffffff,
+            backpackSprite: "player-back-outfitBlueLava.img",
+        },
+        lootImg: {
+            sprite: "loot-shirt-outfitBlueLava.img",
+            tint: 0xffffff,
+        },
+    }),
+    outfitBubblegum: defineOutfitSkin("outfitBase", {
+        name: "Bubblegum",
+        noDropOnDeath: true,
+        rarity: 1,
+        lore: "Created by Thefatchicken",
+        skinImg: {
+            baseTint: 0xffffff,
+            baseSprite: "player-base-outfitBubblegum.img",
+            handTint: 0xffffff,
+            handSprite: "player-hands-outfitBubblegum.img",
+            footTint: 0xff77bc,
+            footSprite: "player-feet-01.img",
+            backpackTint: 0xffffff,
+            backpackSprite: "player-back-outfitBubblegum.img",
+        },
+        lootImg: {
+            sprite: "loot-shirt-outfitBubblegum.img",
+            tint: 0xffffff,
+        },
+        emitter: "outfit_bubblegum",
+    }),
+    outfitRedLava: defineOutfitSkin("outfitBase", {
+        name: "Red Lava",
+        noDropOnDeath: true,
+        rarity: 5,
+        lore: "Created by XxHackerzxX",
+        skinImg: {
+            baseTint: 0xffffff,
+            baseSprite: "player-base-outfitRedLava.img",
+            handTint: 0xffffff,
+            handSprite: "player-hands-outfitRedLava.img",
+            footTint: 0xffffff,
+            footSprite: "player-feet-01.img",
+            backpackTint: 0xffffff,
+            backpackSprite: "player-back-outfitRedLava.img",
+        },
+        lootImg: {
+            sprite: "loot-shirt-outfitRedLava.img",
+            tint: 0xffffff,
+        },
+    }),
+    outfitKingGalaxy: defineOutfitSkin("outfitBase", {
+        name: "King Galaxy",
+        noDropOnDeath: true,
+        rarity: 5,
+        lore: "Created by AMBUSH",
+        skinImg: {
+            baseTint: 0xffffff,
+            baseSprite: "player-base-outfitKingGalaxy.img",
+            handTint: 0xffffff,
+            handSprite: "player-hands-outfitKingGalaxy.img",
+            footTint: 0xffffff,
+            footSprite: "player-feet-01.img",
+            backpackTint: 0xffffff,
+            backpackSprite: "player-back-outfitKingGalaxy.img",
+            accessoryImg: {
+                sprite: "player-accessory-outfitKingGalaxy.img",
+                pos: v2.create(0, 0.425),
+                scale: 0.25,
+                aboveHands: false,
+            },
+        },
+        lootImg: {
+            sprite: "loot-shirt-outfitKingGalaxy.img",
+            tint: 0xffffff,
+        },
+    }),
+    outfitSuppaPoncho: defineOutfitSkin("outfitBase", {
+        name: "Suppa Poncho",
+        noDropOnDeath: true,
+        rarity: 3,
+        skinImg: {
+            baseTint: 0xffffff,
+            baseSprite: "player-base-outfitSuppaPoncho.img",
+            handTint: 0xffffff,
+            handSprite: "player-hands-outfitSuppaPoncho.img",
+            footTint: 0xffffff,
+            footSprite: "player-feet-01.img",
+            backpackTint: 0xffffff,
+            backpackSprite: "player-back-outfitSuppaPoncho.img",
+            accessoryImg: {
+                sprite: "player-accessory-outfitSuppaPoncho.img",
+                pos: v2.create(-8, 0),
+                scale: 0.26,
+                aboveHands: false,
+            },
+        },
+        lootImg: {
+            sprite: "loot-shirt-outfitSuppaPoncho.img",
+            tint: 0xffffff,
+        },
+    }),
+    outfitDragonTails: defineOutfitSkin("outfitBase", {
+        name: "Dragon Tails",
+        noDropOnDeath: true,
+        rarity: 5,
+        lore: "For those who wield the power of the pan.",
+        skinImg: {
+            baseTint: 13041664,
+            baseSprite: "player-base-outfitDragonTails.img",
+            handTint: 0xffffff,
+            handSprite: "player-hands-outfitDragonTails.img",
+            footTint: 0x4d0000,
+            footSprite: "player-feet-01.img",
+            backpackTint: 7667712,
+            backpackSprite: "player-circle-base-02.img",
+            accessoryImg: {
+                sprite: "player-accessory-outfitDragonTails.img",
+                pos: v2.create(-5, 0),
+                scale: 0.26,
+                aboveHands: false,
+            },
+        },
+        lootImg: {
+            sprite: "loot-shirt-outfitDragonTails.img",
+            tint: 0xffffff,
+        },
+    }),
+    outfitWolf: defineOutfitSkin("outfitBase", {
+        name: "Wolf",
+        noDropOnDeath: true,
+        rarity: 3,
+        lore: "For those who hunt alone.",
+        skinImg: {
+            baseTint: 6184542,
+            baseSprite: "player-base-01.img",
+            handTint: 9539985,
+            handSprite: "player-hands-01.img",
+            footTint: 9539985,
+            footSprite: "player-feet-01.img",
+            backpackTint: 5197647,
+            backpackSprite: "player-circle-base-01.img",
+            accessoryImg: {
+                sprite: "player-accessory-outfitWolf.img",
+                pos: v2.create(-3, 0),
+                scale: 0.26,
+                aboveHands: true,
+            },
+        },
+        lootImg: {
+            sprite: "loot-shirt-outfitWolf.img",
+            tint: 0xffffff,
+        },
+    }),
+    outfitMultiTusking: defineOutfitSkin("outfitBase", {
+        name: "Multi Tusking",
+        noDropOnDeath: true,
+        rarity: 3,
+        lore: "Trish's father",
+        skinImg: {
+            baseTint: 16777215,
+            baseSprite: "player-base-outfitMultiTusking.img",
+            handTint: 0xffffff,
+            handSprite: "player-hands-outfitMultiTusking.img",
+            footTint: 0x8d6944,
+            footSprite: "player-feet-01.img",
+            backpackTint: 9065728,
+            backpackSprite: "player-circle-base-01.img",
+            accessoryImg: {
+                sprite: "player-accessory-outfitMultiTusking.img",
+                pos: v2.create(0, 0),
+                scale: 0.26,
+                aboveHands: true,
+            },
+        },
+        lootImg: {
+            sprite: "loot-shirt-outfitMultiTusking.img",
+            tint: 16777215,
+        },
+    }),
+    outfitGhoulFire: defineOutfitSkin("outfitBase", {
+        name: "Blue Burns",
+        noDropOnDeath: true,
+        rarity: 5,
+        lore: "Created by earldre",
+        skinImg: {
+            baseTint: 0xffffff,
+            baseSprite: "player-base-outfitGhoulFire.img",
+            handTint: 0xffffff,
+            handSprite: "player-hands-outfitGhoulFire.img",
+            footTint: 0xffffff,
+            footSprite: "player-feet-01.img",
+            backpackTint: 0xffffff,
+            backpackSprite: "player-back-outfitGhoulFire.img",
+            accessoryImg: {
+                sprite: "player-accessory-outfitGhoulFire.img",
+                pos: v2.create(-4, 0),
+                scale: 0.26,
+                aboveHands: false,
+            },
+        },
+        lootImg: {
+            sprite: "loot-shirt-outfitGhoulFire.img",
+            tint: 0xffffff,
+        },
+    }),
+    outfitBuckTeeth: defineOutfitSkin("outfitBase", {
+        name: "Buck Teeth",
+        noDropOnDeath: true,
+        rarity: 4,
+        skinImg: {
+            baseTint: 0xffffff,
+            baseSprite: "player-base-outfitBuckTeeth.img",
+            handTint: 0xffffff,
+            handSprite: "player-hands-outfitBuckTeeth.img",
+            footTint: 0xffffff,
+            footSprite: "player-feet-01.img",
+            backpackTint: 0xffffff,
+            backpackSprite: "player-back-outfitBuckTeeth.img",
+            accessoryImg: {
+                sprite: "player-accessory-outfitBuckTeeth.img",
+                pos: v2.create(5, 0),
+                scale: 0.26,
+                aboveHands: true,
+            },
+        },
+        lootImg: {
+            sprite: "loot-shirt-outfitBuckTeeth.img",
+            tint: 0xffffff,
+        },
+    }),
+    outfitAvocadoh: defineOutfitSkin("outfitBase", {
+        name: "Avocadoh",
+        noDropOnDeath: true,
+        rarity: 4,
+        skinImg: {
+            baseTint: 0xffffff,
+            baseSprite: "player-base-outfitAvocadoh.img",
+            handTint: 0xffffff,
+            handSprite: "player-hands-outfitAvocadoh.img",
+            footTint: 0xffffff,
+            footSprite: "player-feet-01.img",
+            backpackTint: 0xffffff,
+            backpackSprite: "player-back-outfitAvocadoh.img",
+        },
+        lootImg: {
+            sprite: "loot-shirt-outfitAvocadoh.img",
+            tint: 0xffffff,
+        },
+    }),
+    outfitAurora: defineOutfitSkin("outfitBase", {
+        name: "Auroric Ascension",
+        noDropOnDeath: true,
+        rarity: 5,
+        lore: "As the island is coated with blood, the skies are lit aflame by the borealis.",
+        skinImg: {
+            baseTint: 0xffffff,
+            baseSprite: "player-base-outfitAurora.img",
+            handTint: 0xffffff,
+            handSprite: {
+                left: "player-hand-left-outfitAurora.img",
+                right: "player-hand-right-outfitAurora.img",
+            },
+            footTint: 0x232d50,
+            footSprite: "player-feet-02.img",
+            backpackTint: 0xffffff,
+            backpackSprite: "player-back-outfitAurora.img",
+        },
+        lootImg: {
+            sprite: "loot-shirt-outfitAurora.img",
+            tint: 0xffffff,
+        },
+    }),
+    outfitGold: defineOutfitSkin("outfitBase", {
+        name: "Capital Gains",
+        noDropOnDeath: true,
+        rarity: 4,
+        lore: "Justice for Chrome",
+        skinImg: {
+            baseTint: 0xffffff,
+            baseSprite: "player-base-outfitGold.img",
+            handTint: 0xffffff,
+            handSprite: "player-hands-outfitGold.img",
+            footTint: 0xffffff,
+            footSprite: "player-feet-outfitGold.img",
+            backpackTint: 0xffffff,
+            backpackSprite: "player-back-outfitGold.img",
+        },
+        lootImg: {
+            sprite: "loot-shirt-outfitGold.img",
+            tint: 0xffffff,
+        },
+        emitter: "outfit_gold",
+    }),
+    outfitSortaBlue: defineOutfitSkin("outfitBase", {
+        name: "Sorta Blue",
+        noDropOnDeath: true,
+        rarity: 2,
+        lore: "Created by StraightUpFoReal",
+        skinImg: {
+            baseTint: 0xffffff,
+            baseSprite: "player-base-outfitSortaBlue.img",
+            handTint: 0xffffff,
+            handSprite: "player-hands-outfitSortaBlue.img",
+            footTint: 0xb38ceb,
+            footSprite: "player-feet-01.img",
+            backpackTint: 0xffffff,
+            backpackSprite: "player-back-outfitSortaBlue.img",
+        },
+        lootImg: {
+            sprite: "loot-shirt-outfitSortaBlue.img",
+            tint: 0xffffff,
+        },
+    }),
+    outfitVikingHelm: defineOutfitSkin("outfitBase", {
+        name: "Viking Helm",
+        noDropOnDeath: true,
+        rarity: 4,
+        lore: "For those who fight with the spirit of the vikings.",
+        skinImg: {
+            baseTint: 0xd4a373,
+            baseSprite: "player-base-01.img",
+            handTint: 0x9a7a42,
+            handSprite: "player-hands-01.img",
+            footTint: 0xffffff,
+            footSprite: "player-feet-01.img",
+            backpackTint: 0x4a0e17,
+            backpackSprite: "player-circle-base-01.img",
+            accessoryImg: {
+                sprite: "player-accessory-outfitVikingHelm.img",
+                pos: v2.create(0, 0),
+                scale: 0.26,
+                aboveHands: true,
+            },
+        },
+        lootImg: {
+            sprite: "loot-shirt-outfitVikingHelm.img",
             tint: 0xffffff,
         },
     }),

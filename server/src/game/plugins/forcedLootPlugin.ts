@@ -63,6 +63,7 @@ const roleWeights = [
 // ];
 
 const secondaryWeights = [
+    { weight: 1, gun: "barrett" },
     { weight: 1, gun: "sv98" },
     { weight: 3, gun: "mosin" },
     { weight: 3, gun: "model94" },
@@ -78,16 +79,18 @@ const secondaryWeights = [
     { weight: 1, gun: "ak47" },
     { weight: 1, gun: "hk416" },
     { weight: 1, gun: "scar" },
-    { weight: 2, gun: "garand" },
+    { weight: 0.8, gun: "garand" },
     // { weight: 1, gun: "m1014" },
     { weight: 0.5, gun: "mk12" },
     // { weight: 0.5, gun: "m39" },
 
     { weight: 0.8, gun: "deagle_dual" },
     { weight: 0.3, gun: "saiga" },
-    { weight: 3, gun: "famas" },
+    { weight: 1.5, gun: "famas" },
     { weight: 1.5, gun: "an94" },
+    { weight: 1.2, gun: "ash12" },
     { weight: 0.5, gun: "p30l_dual" },
+    { weight: 1.1, gun: "colt45_dual" },
     { weight: 0.001, gun: "awc" },
 ];
 
@@ -99,10 +102,12 @@ const meleeWeights = [
     { weight: 10, melee: "hook" },
     { weight: 5, melee: "katana" },
     { weight: 5, melee: "naginata" },
+    { weight: 5, melee: "naginata_daemon" },
 ];
 function getPrimaryBasedOnSecondary(secondary: string): string {
     const x = Math.random();
     switch (secondary) {
+        case "barrett":
         case "sv98":
         case "mosin":
         case "m1014":
@@ -151,11 +156,12 @@ function getPrimaryBasedOnSecondary(secondary: string): string {
             if (x < 0.05) {
                 return "spas12";
             }
-            if (x < 0.75) {
+            if (x < 0.65) {
                 return "m870";
             }
             return util.weightedRandom(gt.rifles).gun;
         }
+        case "ash12":
         case "famas":
         case "an94": {
             if (Math.random() < 0.4) {
@@ -163,6 +169,7 @@ function getPrimaryBasedOnSecondary(secondary: string): string {
             }
         }
         case "p30l_dual":
+        case "colt45_dual":
         case "deagle_dual":
         case "m4a1":
         case "scorpion":
@@ -170,7 +177,7 @@ function getPrimaryBasedOnSecondary(secondary: string): string {
         case "ak47":
         case "hk416":
         case "scar": {
-            if (x < 0.2) {
+            if (x < 0.15) {
                 return util.weightedRandom(gt.rifles).gun;
             }
             if (x < 0.75) {
@@ -208,7 +215,7 @@ function getPrimaryBasedOnSecondary(secondary: string): string {
     return "m9";
 }
 
-function generateFairLootLoadouts(): Loadout[] {
+export function generateFairLootLoadouts(): Loadout[] {
     let loadouts: Loadout[] = [];
     for (let i = 0; i < 4; i++) {
         const secondary = util.weightedRandom(secondaryWeights).gun;
@@ -247,8 +254,7 @@ function generateFairLootLoadouts(): Loadout[] {
     return loadouts;
 }
 
-function givePlayerFairLootLoadout(player: Player, loadout: Loadout) {
-    const oldMelee = player.weapons[2].type;
+export function givePlayerFairLootLoadout(player: Player, loadout: Loadout) {
     switch (loadout.role) {
         case "medic": {
             player.promoteToRole("medic");
@@ -282,9 +288,14 @@ function givePlayerFairLootLoadout(player: Player, loadout: Loadout) {
         loadout.secondary,
         (GameObjectDefs[loadout.secondary] as GunDef).maxClip,
     );
-    player.weaponManager.setWeapon(GameConfig.WeaponSlot.Melee, loadout.melee, 0);
-    if (player.weaponManager.weapons[2].type == "fists") {
-        player.weaponManager.setWeapon(GameConfig.WeaponSlot.Melee, oldMelee, 0);
+
+    const currentMelee = player.weaponManager.weapons[GameConfig.WeaponSlot.Melee];
+    if (loadout.melee) {
+        if (currentMelee.type != "fists") {
+            player.game.lootBarn.addLoot(currentMelee.type, player.pos, player.layer, 1);
+        }
+
+        player.weaponManager.setWeapon(GameConfig.WeaponSlot.Melee, loadout.melee, 0);
     }
 
     player.inventory["2xscope"] = 1;
@@ -328,9 +339,8 @@ function givePlayerFairLootLoadout(player: Player, loadout: Loadout) {
         }
     }
 
-    player.boostDirty = true;
+    player.setDirty();
     player.zoomDirty = true;
-    player.weapsDirty = true;
     player.inventoryDirty = true;
 }
 
@@ -432,13 +442,18 @@ function getUpgradedGun(g: string): string {
         case "m870": {
             return "spas12";
         }
+        case "barrett": {
+            return "sv98";
+        }
         case "m1014":
         case "garand":
         case "mosin": {
             if (Math.random() < 0.3) return "sv98";
             break;
         }
-        case "blr":
+        case "blr": {
+            return "barrett";
+        }
         case "model94":
         case "scout_elite": {
             if (Math.random() < 0.5) return "mosin";
@@ -448,6 +463,7 @@ function getUpgradedGun(g: string): string {
             if (Math.random() < 0.6) return "pkp";
             break;
         }
+        case "ash12":
         case "an94":
         case "qbb97": {
             if (Math.random() < 0.4) return "pkp";
@@ -470,7 +486,9 @@ function getUpgradedGun(g: string): string {
             if (Math.random() < 0.7) return util.weightedRandom(gt.goodSprays).gun;
             break;
         }
-        case "vector":
+        case "vector": {
+            return "ash12";
+        }
         case "ak47":
         case "hk416":
         case "dp28": {
@@ -482,6 +500,7 @@ function getUpgradedGun(g: string): string {
     return "";
 }
 const sniperStrengths: Record<string, number> = {
+    barrett: 0.95,
     sv98: 1,
     mosin: 0.95,
     blr: 0.9,
@@ -492,6 +511,7 @@ const sniperStrengths: Record<string, number> = {
 const gunStrengths: Record<string, number> = {
     spas12: 0.9,
     m870: 0.3,
+    barrett: 0.95,
     sv98: 1,
     mosin: 0.9,
     model94: 0.9,
@@ -511,10 +531,12 @@ const gunStrengths: Record<string, number> = {
     mk12: 0.1,
     m39: 0.1,
     deagle_dual: 0.2,
-    famas: 0.25,
+    famas: 0.28,
+    ash12: 0.7,
     an94: 0.5,
     bar: 0.0,
     p30l_dual: 0.75,
+    colt45_dual: 0.5,
     vector: 0.1,
     awc: 0, //xd
     m9: 0,
@@ -522,6 +544,8 @@ const gunStrengths: Record<string, number> = {
 function getTotalGunStrength(primary: string, secondary: string): number {
     if (primary == "spas12") {
         switch (secondary) {
+            case "barrett":
+                return 0.95;
             case "sv98":
                 return 1;
             case "mosin":
@@ -544,6 +568,8 @@ function getTotalGunStrength(primary: string, secondary: string): number {
                 return 0.5;
             case "famas":
                 return 0.65;
+            case "ash12":
+                return 0.8;
             case "an94":
                 return 0.75;
             case "bar":
@@ -557,6 +583,8 @@ function getTotalGunStrength(primary: string, secondary: string): number {
             case "saiga":
                 return 0.0; //i dont think spas saiga is actually this weak but i want it to have more armor/rolescase
             case "p30l_dual":
+                0.8;
+            case "colt45_dual":
                 0.8;
             case "deagle_dual":
                 return 0.45;
@@ -578,6 +606,8 @@ function getTotalGunStrength(primary: string, secondary: string): number {
     }
     if (primary == "m870") {
         switch (secondary) {
+            case "barrett":
+                return 0.65;
             case "sv98":
                 return 0.75;
             case "mosin":
@@ -600,6 +630,8 @@ function getTotalGunStrength(primary: string, secondary: string): number {
                 return 0.35;
             case "famas":
                 return 0.4;
+            case "ash12":
+                return 0.5;
             case "an94":
                 return 0.45;
             case "bar":
@@ -668,10 +700,12 @@ const meleeStrengths: Record<string, number> = {
     hook: 0.1,
     katana: 1.0,
     naginata: 0.9,
+    naginata_daemon: 0.9,
 };
 
 const gt = {
     goodSprays: [
+        { gun: "ash12", weight: 9 },
         { gun: "an94", weight: 10 },
         { gun: "qbb97", weight: 10 },
         { gun: "m249", weight: 3 },
@@ -690,6 +724,7 @@ const gt = {
         { weight: 1, gun: "scar" },
     ],
     bigClipSnipers: [
+        { weight: 1, gun: "barrett" },
         { weight: 1, gun: "sv98" },
         { weight: 2, gun: "mosin" },
         { weight: 4, gun: "scout_elite" },
@@ -708,7 +743,9 @@ const gt = {
         { weight: 0.8, gun: "deagle_dual" },
         { weight: 2, gun: "famas" },
         { weight: 2, gun: "an94" },
+        { weight: 0.9, gun: "ash12" },
         { weight: 0.5, gun: "p30l_dual" },
+        { weight: 0.5, gun: "colt45_dual" },
     ],
 };
 const GRACE_PERIOD_DURATION = 5;
@@ -824,6 +861,8 @@ function listSquadNames(game: Game) {
         for (let i = 1; i < group.players.length; i++) {
             kfline += `-${group.players[i].name}`;
         }
-        game.playerBarn.addKillFeedLine(-1, [createSimpleSegment(kfline, "white")]);
+        game.playerBarn.addKillFeedLine({ kind: "all" }, [
+            createSimpleSegment(kfline, "white"),
+        ]);
     }
 }

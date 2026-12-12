@@ -85,12 +85,12 @@ export function attachGracePeriod(
             countdownStart,
             1,
             (i) => {
-                plugin.game.playerBarn.addKillFeedLine(-1, [
+                plugin.game.playerBarn.addKillFeedLine({ kind: "all" }, [
                     createSimpleSegment(`${i} seconds left`, "white"),
                 ]);
             },
             () => {
-                plugin.game.playerBarn.addKillFeedLine(-1, [
+                plugin.game.playerBarn.addKillFeedLine({ kind: "all" }, [
                     createSimpleSegment("round started!", "white"),
                 ]);
             },
@@ -260,13 +260,14 @@ export function attachCustomQuickSwitch(plugin: GamePlugin, customSwitchDelay: n
         const nextWeapon = weaponManager.weapons[idx];
         let effectiveSwitchDelay = 0;
 
+        const nextWeaponDef = GameObjectDefs[weaponManager.weapons[idx].type] as
+            | GunDef
+            | MeleeDef
+            | ThrowableDef;
+
         // ensure that player is still holding both weapons (didnt drop one)
         if (curWeapon.type && nextWeapon.type && changeCooldown) {
             const curWeaponDef = GameObjectDefs[player.activeWeapon] as
-                | GunDef
-                | MeleeDef
-                | ThrowableDef;
-            const nextWeaponDef = GameObjectDefs[weaponManager.weapons[idx].type] as
                 | GunDef
                 | MeleeDef
                 | ThrowableDef;
@@ -313,6 +314,13 @@ export function attachCustomQuickSwitch(plugin: GamePlugin, customSwitchDelay: n
 
         if (idx === weaponManager.curWeapIdx && GameConfig.WeaponSlot[idx] == "gun") {
             weaponManager.offHand = false;
+        }
+
+        if (nextWeaponDef.type == "melee" && nextWeaponDef.anim.deploy) {
+            weaponManager.player.playAnim(
+                GameConfig.Anim.DeployMelee,
+                nextWeaponDef.anim.deploy.duration,
+            );
         }
 
         weaponManager.player.setDirty();
@@ -364,7 +372,10 @@ export function attachLootPingNotification(
         const text = `${player.name} pinged a ${itemName}`;
         const segments = [createSimpleSegment(text, "#B4A3FC")];
 
-        plugin.game.playerBarn.addKillFeedLine(player.groupId, segments);
+        plugin.game.playerBarn.addKillFeedLine(
+            { kind: "group", id: player.groupId },
+            segments,
+        );
         lastItemPingNotif[playerId] = currentTime;
     });
 }
@@ -428,6 +439,11 @@ export function spawnPlayer(
     };
 
     v2.set(player.pos, getSpawn());
+    // just a mini-hack to guarantee that the group spawn position is updated immediately
+    // ensures all followers spawn next to the leader rather than being split across the map.
+    if (player.group?.players[0] === player) {
+        player.group.spawnPosition = v2.copy(player.pos);
+    }
     player.game.grid.updateObject(player);
 }
 

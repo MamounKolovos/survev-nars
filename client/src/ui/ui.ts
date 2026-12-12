@@ -9,6 +9,7 @@ import type { PlayerStatsMsg } from "../../../shared/net/playerStatsMsg";
 import type { MapIndicator, PlayerStatus } from "../../../shared/net/updateMsg";
 import { coldet } from "../../../shared/utils/coldet";
 import { math } from "../../../shared/utils/math";
+import { util } from "../../../shared/utils/util";
 import { type Vec2, v2 } from "../../../shared/utils/v2";
 import type { AudioManager } from "../audioManager";
 import type { Camera } from "../camera";
@@ -17,6 +18,7 @@ import { errorLogManager } from "../errorLogs";
 import type { Game } from "../game";
 import { type Gas, GasRenderer, GasSafeZoneRenderer } from "../gas";
 import { helpers } from "../helpers";
+import { KeyNames } from "../input";
 import type { SoundHandle } from "../lib/createJS";
 import type { Map } from "../map";
 import { MapIndicatorBarn } from "../objects/mapIndicator";
@@ -65,6 +67,16 @@ class Color {
         };
     }
 }
+
+type ScrubberEvent = { kind: "down" } | { kind: "input"; value: number } | { kind: "up" };
+
+export type EventMarker = {
+    progress: number;
+    /** passthrough only used for the click listener, could be anything */
+    value: number;
+    icon: string;
+    backgroundColor: string;
+};
 
 interface ContainerWithMask extends PIXI.Container {
     mask: PIXI.Graphics;
@@ -168,6 +180,45 @@ export class UiManager {
     specPrev = false;
     specNextButton = $("#btn-spectate-next-player");
     specPrevButton = $("#btn-spectate-prev-player");
+
+    replayInputs = {
+        markerClicked: undefined as number | undefined,
+        scrubberEvents: [] as ScrubberEvent[],
+        playback: false,
+        seekForward: false,
+        seekBackward: false,
+        seekNextEvent: false,
+        seekPrevEvent: false,
+        toggleLayer: false,
+        toFreecam: false,
+        copyLink: false,
+        download: false,
+        cyclePlaybackSpeed: false,
+        toggleCrosshair: false,
+    };
+
+    replayElements = {
+        track: $("#ui-replay-track"),
+        scrubber: $("#replay-scrubber"),
+        timeLabel: {
+            elapsed: $("#replay-elapsed"),
+            total: $("#replay-total"),
+        },
+        playbackButton: $("#btn-replay-playback"),
+        seekForwardButton: $("#btn-replay-seek-forward"),
+        seekBackwardButton: $("#btn-replay-seek-backward"),
+        seekNextEventButton: $("#btn-replay-seek-next-event"),
+        seekPrevEventButton: $("#btn-replay-seek-prev-event"),
+        toggleLayerButton: $("#btn-replay-toggle-layer"),
+        toFreecamButton: $("#btn-replay-to-freecam"),
+        copyLinkButton: $("#btn-replay-copy-link"),
+        downloadButton: $("#btn-replay-download"),
+        cyclePlaybackSpeedButton: $("#btn-replay-cycle-playback-speed"),
+        toggleCrosshairButton: $("#btn-replay-toggle-crosshair"),
+    };
+
+    replayMenu = $("#ui-replay-menu-wrapper");
+    replayMenuDisplayed = false;
 
     // Touch specific buttons
     interactionElems = $("#ui-interaction-press, #ui-interaction");
@@ -560,6 +611,76 @@ export class UiManager {
                 },
             });
         }
+
+        // prevents browser accessibility features from allowing arrow keys to control the scrubber
+        this.replayElements.scrubber.on("keydown", (e) => {
+            e.preventDefault();
+        });
+        this.replayElements.scrubber.on("input", (e) => {
+            this.replayInputs.scrubberEvents.push({
+                kind: "input",
+                value: Number((e.target as HTMLInputElement).value),
+            });
+        });
+        this.replayElements.scrubber.on("pointerdown", () => {
+            this.replayInputs.scrubberEvents.push({ kind: "down" });
+        });
+        this.replayElements.scrubber.on("pointerup", () => {
+            this.replayInputs.scrubberEvents.push({ kind: "up" });
+        });
+
+        this.replayElements.playbackButton.on("click", () => {
+            this.replayInputs.playback = true;
+        });
+        this.replayElements.seekForwardButton.on("click", () => {
+            this.replayInputs.seekForward = true;
+        });
+        this.replayElements.seekBackwardButton.on("click", () => {
+            this.replayInputs.seekBackward = true;
+        });
+        this.replayElements.seekNextEventButton.on("click", () => {
+            this.replayInputs.seekNextEvent = true;
+        });
+        this.replayElements.seekPrevEventButton.on("click", () => {
+            this.replayInputs.seekPrevEvent = true;
+        });
+        this.replayElements.toggleLayerButton.on("click", () => {
+            this.replayInputs.toggleLayer = true;
+        });
+        this.replayElements.toFreecamButton.on("click", () => {
+            this.replayInputs.toFreecam = true;
+        });
+        this.replayElements.copyLinkButton.on("click", (e) => {
+            this.replayInputs.copyLink = true;
+
+            const toast = $("<div/>", {
+                class: "copy-link-btn-toast",
+            }).text("Copied!");
+
+            // must append first so the DOM can give the toast its width
+            this.replayMenu.append(toast);
+
+            const mouseOffsetX = e.pageX - this.replayMenu.offset()!.left;
+            toast.css({
+                left: mouseOffsetX - toast.width()! / 2,
+                // looks better when y is mouse agnostic
+                top: this.replayElements.copyLinkButton.position().top,
+            });
+
+            toast.on("animationend", () => {
+                toast.remove();
+            });
+        });
+        this.replayElements.downloadButton.on("click", () => {
+            this.replayInputs.download = true;
+        });
+        this.replayElements.cyclePlaybackSpeedButton.on("click", () => {
+            this.replayInputs.cyclePlaybackSpeed = true;
+        });
+        this.replayElements.toggleCrosshairButton.on("click", () => {
+            this.replayInputs.toggleCrosshair = true;
+        });
+
         this.init();
     }
 
@@ -602,6 +723,22 @@ export class UiManager {
         $("#ui-weapon-id-2").off("mouseup");
         this.muteButton.off("mousedown");
         this.muteButton.off("click");
+
+        this.replayElements.scrubber.off("keydown");
+        this.replayElements.scrubber.off("input");
+        this.replayElements.scrubber.off("pointerdown");
+        this.replayElements.scrubber.off("pointerup");
+        this.replayElements.playbackButton.off("click");
+        this.replayElements.seekForwardButton.off("click");
+        this.replayElements.seekBackwardButton.off("click");
+        this.replayElements.seekNextEventButton.off("click");
+        this.replayElements.seekPrevEventButton.off("click");
+        this.replayElements.toggleLayerButton.off("click");
+        this.replayElements.toFreecamButton.off("click");
+        this.replayElements.copyLinkButton.off("click");
+        this.replayElements.downloadButton.off("click");
+        this.replayElements.cyclePlaybackSpeedButton.off("click");
+        this.replayElements.toggleCrosshairButton.off("click");
 
         // Reset team member health bar widths
         $(".ui-team-member-health")
@@ -794,7 +931,8 @@ export class UiManager {
         }
 
         const layoutSm = device.uiLayout == device.UiLayout.Sm;
-        const groupPlayerCount = groupInfo.playerIds.length;
+        // replay client isn't a "real" player, no group UI should show for them
+        const groupPlayerCount = localPlayer.isFreecam ? 0 : groupInfo.playerIds.length;
 
         for (let i = 0; i < groupPlayerCount; i++) {
             const teamElems = this.teamSelectors[i];
@@ -935,8 +1073,7 @@ export class UiManager {
                 top: 12,
             });
         }
-        this.updatePlayerMapSprites(dt, player, playerBarn, map);
-        this.mapSpriteBarn.update(dt, this, map);
+
         this.m_pieTimer.update(dt, camera);
 
         // Update role selection menu
@@ -962,6 +1099,9 @@ export class UiManager {
                 this.setRoleMenuActive(false);
             }
         }
+
+        this.updatePlayerMapSprites(dt, player, playerBarn, map);
+        this.mapSpriteBarn.update(dt, this, map);
     }
 
     updatePlayerMapSprites(
@@ -971,6 +1111,7 @@ export class UiManager {
         map: Map,
     ) {
         const activePlayerInfo = playerBarn.getPlayerInfo(activePlayer.__id);
+        const groupCount = Object.keys(playerBarn.groupInfo).length;
 
         let spriteIdx = 0;
         const addSprite = (
@@ -1000,6 +1141,13 @@ export class UiManager {
             const playerStatus = playerBarn.playerStatus[keys[i] as unknown as number];
             const playerId = playerStatus.playerId!;
             const playerInfo = playerBarn.getPlayerInfo(playerId);
+
+            // replay client is omniscient so they should see everyone
+            // if youre watching a player's pov during a replay though, you should only see what they saw
+            if (!activePlayer.isFreecam && playerInfo.teamId != activePlayerInfo.teamId) {
+                continue;
+            }
+
             const sameGroup = playerInfo.groupId == activePlayerInfo.groupId;
             let zOrder = 65535 + playerId * 2;
             if (playerId == activePlayerInfo.playerId) {
@@ -1024,9 +1172,21 @@ export class UiManager {
             } else if (playerStatus.downed) {
                 texture = sameGroup ? "player-map-inner.img" : "player-map-downed.img";
             }
-            let tint = sameGroup
-                ? playerBarn.getGroupColor(playerId)
-                : playerBarn.getTeamColor(playerInfo.teamId);
+            let tint: number;
+            if (activePlayer.isFreecam) {
+                if (playerId == activePlayer.__id) {
+                    tint = 0xffffff;
+                } else {
+                    // - 1 to exclude replay client from calculation
+                    const hue = playerInfo.groupId / (groupCount - 1);
+                    const rgb = util.hsvToRgb(hue, 1, 1);
+                    tint = util.rgbToInt(rgb);
+                }
+            } else if (sameGroup) {
+                tint = playerBarn.getGroupColor(playerId);
+            } else {
+                tint = playerBarn.getTeamColor(playerInfo.teamId);
+            }
             if (map.factionMode && customMapIcon) {
                 tint = playerBarn.getTeamColor(playerInfo.teamId);
             }
@@ -1799,9 +1959,11 @@ export class UiManager {
                 this.specPrevButton.css("display", hideSpec ? "none" : "block");
                 this.specNextButton.css("display", hideSpec ? "none" : "block");
                 this.hideStats();
+                this.replayMenu.css("bottom", "79px");
             } else {
                 this.spectateMode.css("display", "none");
                 $(".ui-zoom").addClass("ui-zoom-hover");
+                this.replayMenu.css("bottom", "12px");
             }
         }
     }
@@ -1920,6 +2082,119 @@ export class UiManager {
             );
             this.spectatorCounterDisplayed = displayCounter;
         }
+    }
+
+    setReplayScrubberMax(max: number) {
+        this.replayElements.scrubber.prop("max", max);
+    }
+
+    setReplayScrubberValue(value: number) {
+        this.replayElements.scrubber.prop("value", value);
+    }
+
+    setReplayElapsedTimeLabel(seconds: number) {
+        const m = Math.floor(seconds / 60);
+        const s = Math.floor(seconds % 60)
+            .toString()
+            .padStart(2, "0");
+        this.replayElements.timeLabel.elapsed.text(`${m}:${s}`);
+    }
+
+    setReplayTotalTimeLabel(seconds: number) {
+        const m = Math.floor(seconds / 60);
+        const s = Math.floor(seconds % 60)
+            .toString()
+            .padStart(2, "0");
+        this.replayElements.timeLabel.total.text(`${m}:${s}`);
+    }
+
+    setReplayCyclePlaybackSpeedLabel(value: number) {
+        const text = `${value.toFixed(2)}x`;
+        this.replayElements.cyclePlaybackSpeedButton.text(text);
+    }
+
+    displayReplayMenu(display?: boolean) {
+        display = display ?? !this.replayMenuDisplayed;
+        const displayValue = display ? "block" : "none";
+
+        this.replayMenuDisplayed = display;
+        this.replayMenu.css("display", displayValue);
+    }
+
+    setReplayPlaybackIconState(state: "play" | "pause" | "restart") {
+        this.replayElements.playbackButton.removeClass(
+            "btn-replay-play btn-replay-pause btn-replay-restart",
+        );
+        this.replayElements.playbackButton.addClass(`btn-replay-${state}`);
+    }
+
+    setReplayGuideKeybinds(keybinds: globalThis.Map<number, string>) {
+        const container = $(".js-replay-guide-keybinds");
+        container.empty();
+
+        for (const [keyCode, descriptionText] of keybinds) {
+            const entry = $("<div/>", {
+                class: "replay-guide-keybind-entry",
+            });
+            const key = $("<span/>", {
+                class: "highlight replay-guide-keybind-key",
+                text: KeyNames[keyCode],
+            });
+            const description = $("<span/>", {
+                class: "replay-guide-keybind-description",
+                text: descriptionText,
+            });
+
+            entry.append(key, description);
+            container.append(entry);
+        }
+    }
+
+    displayReplayGuide() {
+        $("#btn-game-replay-guide-container").css("display", "block");
+    }
+
+    setReplayEventMarkers(markers: EventMarker[]) {
+        const track = this.replayElements.track;
+
+        track.find(".ui-replay-event-marker-group").remove();
+
+        for (let i = 0; i < markers.length; i++) {
+            const marker = markers[i];
+
+            const group = $("<div/>", {
+                class: "ui-replay-event-marker-group",
+                style: `--marker-progress: ${marker.progress}; --marker-color: ${marker.backgroundColor}`,
+            });
+
+            // group.attr("data-progress", marker.progress)
+
+            group.on("click", () => {
+                this.replayInputs.markerClicked = marker.value;
+            });
+
+            const element = $("<div/>", {
+                class: "ui-replay-event-marker",
+                style: `--marker-icon: url(${marker.icon});`,
+            });
+
+            const extension = $("<div/>", {
+                class: "ui-replay-event-marker-extension",
+            });
+
+            group.append(element);
+            group.append(extension);
+
+            track.append(group);
+        }
+    }
+
+    setReplayCrosshairToggleVisibility(visible: boolean) {
+        const icon = visible ? "btn-replay-hide-crosshair" : "btn-replay-show-crosshair";
+        this.replayElements.toggleCrosshairButton.removeClass(
+            "btn-replay-show-crosshair btn-replay-hide-crosshair",
+        );
+        this.replayElements.toggleCrosshairButton.addClass(icon);
     }
 
     toggleMiniMap() {

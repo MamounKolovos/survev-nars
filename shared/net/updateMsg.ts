@@ -8,7 +8,7 @@ import {
     type ObjectsPartialData,
 } from "./objectSerializeFns";
 
-function serializeActivePlayer(s: BitStream, data: LocalDataWithDirty) {
+export function serializeActivePlayer(s: BitStream, data: LocalDataWithDirty) {
     s.writeBoolean(data.healthDirty);
     if (data.healthDirty) s.writeFloat(data.health, 0, 100, 8);
 
@@ -52,7 +52,7 @@ function serializeActivePlayer(s: BitStream, data: LocalDataWithDirty) {
     s.writeAlignToNextByte();
 }
 
-function deserializeActivePlayer(s: BitStream, data: LocalDataWithDirty) {
+export function deserializeActivePlayer(s: BitStream, data: LocalDataWithDirty) {
     data.healthDirty = s.readBoolean();
     if (data.healthDirty) {
         data.health = s.readFloat(0, 100, 8);
@@ -179,7 +179,7 @@ export interface PlayerInfo {
     };
 }
 
-function serializePlayerInfo(s: BitStream, data: PlayerInfo) {
+export function serializePlayerInfo(s: BitStream, data: PlayerInfo) {
     s.writeUint16(data.playerId);
     s.writeUint8(data.teamId);
     s.writeUint8(data.groupId);
@@ -191,7 +191,7 @@ function serializePlayerInfo(s: BitStream, data: PlayerInfo) {
     s.writeAlignToNextByte();
 }
 
-function deserializePlayerInfo(s: BitStream, data: PlayerInfo) {
+export function deserializePlayerInfo(s: BitStream, data: PlayerInfo) {
     data.playerId = s.readUint16();
     data.teamId = s.readUint8();
     data.groupId = s.readUint8();
@@ -211,7 +211,7 @@ export interface GasData {
     radNew: number;
 }
 
-function serializeGasData(s: BitStream, data: GasData) {
+export function serializeGasData(s: BitStream, data: GasData) {
     s.writeUint8(data.mode);
     s.writeFloat32(data.duration);
     s.writeVec(data.posOld, 0, 0, 1024, 1024, 16);
@@ -220,7 +220,7 @@ function serializeGasData(s: BitStream, data: GasData) {
     s.writeFloat(data.radNew, 0, 2048, 16);
 }
 
-function deserializeGasData(s: BitStream, data: GasData) {
+export function deserializeGasData(s: BitStream, data: GasData) {
     data.mode = s.readUint8();
     data.duration = s.readFloat32();
     data.posOld = s.readVec(0, 0, 1024, 1024, 16);
@@ -452,7 +452,7 @@ export class UpdateMsg implements AbstractMsg {
                 const plane = this.planes[i];
 
                 s.writeUint8(plane.id);
-                s.writeVec(v2.add(plane.pos, v2.create(512, 512)), 0, 0, 2048, 2048, 10);
+                s.writeVec(plane.pos, -256, -256, 1024 + 256, 1024 + 256, 10);
                 s.writeUnitVec(plane.planeDir, 8);
                 s.writeBoolean(plane.actionComplete);
                 s.writeBits(plane.action, 3);
@@ -672,8 +672,8 @@ export class UpdateMsg implements AbstractMsg {
             for (let count = s.readUint8(), i = 0; i < count; i++) {
                 const plane = {} as Plane;
                 plane.id = s.readUint8();
-                const pos = s.readVec(0, 0, 2048, 2048, 10);
-                plane.pos = v2.create(pos.x - 512, pos.y - 512);
+                const pos = s.readVec(-256, -256, 1024 + 256, 1024 + 256, 10);
+                plane.pos = v2.create(pos.x, pos.y);
                 plane.planeDir = s.readUnitVec(8);
                 plane.actionComplete = s.readBoolean();
                 plane.action = s.readBits(3);

@@ -198,6 +198,8 @@ export interface ConfigType {
      */
     errorLoggingWebhook?: string;
 
+    matchLoggingWebhook?: string;
+
     /**
      * PostgreSQL Database configuration, this will enable features like accounts, IP bans, leaderboards etc.
      */
@@ -282,6 +284,11 @@ export interface ConfigType {
         GOOGLE_SECRET_ID?: string;
 
         /**
+         * Discord bot token.
+         */
+        DISCORD_BOT_TOKEN?: string;
+
+        /**
          * Enables proxycheck.io to ban VPNs and proxies from connecting.
          *
          */
@@ -312,6 +319,16 @@ export interface ConfigType {
         AIP_PLACEMENT_ID?: string;
         GAMEMONETIZE_ID?: string;
     };
+
+    /**
+     * Role ID for users with moderation permissions
+     */
+    discordRoleId?: string;
+
+    /**
+     * Guild ID, as of right now the bot can only exist in 1 guild
+     */
+    discordGuildId?: string;
 
     /**
      * Enables caching some expensive API requests (like leaderboards) with Redis.
@@ -392,6 +409,8 @@ export interface ConfigType {
          */
         inventory?: Record<string, number>;
     };
+
+    replaysEnabled: boolean;
 }
 
 type DeepPartial<T> = T extends object

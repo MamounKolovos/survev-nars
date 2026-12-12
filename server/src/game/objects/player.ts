@@ -27,7 +27,7 @@ import {
     GameConfig,
     type HasteType,
 } from "../../../../shared/gameConfig";
-import type { KillFeedSegment } from "../../../../shared/net/killFeedMsg";
+import type { KillFeedSegment, KillFeedTarget } from "../../../../shared/net/killFeedMsg";
 import * as net from "../../../../shared/net/net";
 import { ObjectType } from "../../../../shared/net/objectSerializeFns";
 import type { GroupStatus } from "../../../../shared/net/updateMsg";
@@ -76,9 +76,8 @@ export interface Ping extends Emote {
 }
 
 export interface KillFeedLine {
+    target: KillFeedTarget;
     segments: KillFeedSegment[];
-    /** who can see the killfeed line, -1 is everyone */
-    canSeeId: number;
 }
 
 export class PlayerBarn {
@@ -553,8 +552,8 @@ export class PlayerBarn {
         this.game.pluginManager.emit("pingDidOccur", { ping });
     }
 
-    addKillFeedLine(canSeeId = -1, segments: KillFeedSegment[]) {
-        this.killFeedLines.push({ canSeeId, segments });
+    addKillFeedLine(target: KillFeedTarget, segments: KillFeedSegment[]) {
+        this.killFeedLines.push({ target, segments });
     }
 }
 
@@ -2031,6 +2030,13 @@ export class Player extends BaseGameObject {
             this.insideZoomRegion = false;
         }
 
+        if (this.portrait !== this._cullingPortrait) {
+            this._cullingPortraitTicker -= dt;
+            if (this._cullingPortraitTicker <= 0) {
+                this._cullingPortrait = this.portrait;
+            }
+        }
+
         //
         // Calculate layer
         //
@@ -2161,7 +2167,7 @@ export class Player extends BaseGameObject {
         }
     }
 
-    private _firstUpdate = true;
+    _firstUpdate = true;
     visibleObjects = new Set<GameObject>();
     visibleMapIndicators = new Set<MapIndicator>();
 
@@ -2216,16 +2222,17 @@ export class Player extends BaseGameObject {
         }
 
         for (let i = 0; i < playerBarn.killFeedLines.length; i++) {
-            const killFeedLine = playerBarn.killFeedLines[i];
-            const canSeeId = killFeedLine.canSeeId;
+            const { target, segments } = playerBarn.killFeedLines[i];
+
             if (
-                -1 == canSeeId ||
-                player.__id == canSeeId ||
-                player.groupId == canSeeId ||
-                player.teamId == canSeeId
+                target.kind == "all" ||
+                (target.kind == "player" && target.id == player.__id) ||
+                (target.kind == "group" && target.id == player.groupId) ||
+                (target.kind == "team" && target.id == player.teamId)
             ) {
                 const killFeedMsg = new net.KillFeedMsg();
-                killFeedMsg.segments = killFeedLine.segments;
+                killFeedMsg.segments = segments;
+                killFeedMsg.target = target;
                 msgStream.serializeMsg(net.MsgType.KillFeedMsg, killFeedMsg);
             }
         }
@@ -2245,7 +2252,19 @@ export class Player extends BaseGameObject {
         }
 
         const radius = player.cullingZoom + 4;
-        const rect = coldet.circleToAabb(player.pos, radius);
+
+        let width: number;
+        let height: number;
+
+        if (this._cullingPortrait) {
+            width = radius * (9 / 16);
+            height = radius;
+        } else {
+            width = radius;
+            height = radius * (9 / 16);
+        }
+
+        const rect = collider.createAabbExtents(player.pos, v2.create(width, height));
 
         const newVisibleObjects = game.grid.intersectColliderSet(rect);
         // client crashes if active player is not visible
@@ -2455,7 +2474,14 @@ export class Player extends BaseGameObject {
         const planes = this.game.planeBarn.planes;
         for (let i = 0; i < planes.length; i++) {
             const plane = planes[i];
-            if (coldet.testCircleAabb(plane.pos, plane.rad, rect.min, rect.max)) {
+            if (
+                coldet.testCircleAabb(plane.pos, plane.rad, rect.min, rect.max) &&
+                coldet.testPointAabb(
+                    plane.pos,
+                    this.game.planeBarn.planeBounds.min,
+                    this.game.planeBarn.planeBounds.max,
+                )
+            ) {
                 updateMsg.planes.push(plane);
             }
         }
@@ -3278,6 +3304,8 @@ export class Player extends BaseGameObject {
     shootStart = false;
     shootHold = false;
     portrait = false;
+    private _cullingPortrait = false;
+    private _cullingPortraitTicker = 0;
     touchMoveActive = false;
     touchMoveDir = v2.create(1, 0);
     touchMoveLen = 255;
@@ -3314,7 +3342,12 @@ export class Player extends BaseGameObject {
         this.moveRight = msg.moveRight;
         this.moveUp = msg.moveUp;
         this.moveDown = msg.moveDown;
-        this.portrait = msg.portrait;
+
+        if (this.portrait != msg.portrait) {
+            this._cullingPortraitTicker = 0.5;
+            this.portrait = msg.portrait;
+        }
+
         this.touchMoveActive = msg.touchMoveActive;
         this.touchMoveDir = v2.normalizeSafe(msg.touchMoveDir);
         this.touchMoveLen = msg.touchMoveLen;
