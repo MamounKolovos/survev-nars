@@ -786,9 +786,9 @@ export default class focedLootPlugin extends GamePlugin {
             initWaitTime: 40,
             minWaitTime: 15,
             waitTimeDecrement: 10,
-            initMovingTime: 25,
-            minMovingTime: 15 ,
-            movingTimeDecrement: 5 ,
+            initMovingTime: 30,
+            minMovingTime: 15,
+            movingTimeDecrement: 5,
             movingZoneOffset: 0.7,
             minRadius: 20,
         });
