@@ -451,9 +451,7 @@ function getUpgradedGun(g: string): string {
             if (Math.random() < 0.3) return "sv98";
             break;
         }
-        case "blr": {
-            return "barrett";
-        }
+        case "blr":
         case "model94":
         case "scout_elite": {
             if (Math.random() < 0.5) return "mosin";
@@ -500,7 +498,7 @@ function getUpgradedGun(g: string): string {
     return "";
 }
 const sniperStrengths: Record<string, number> = {
-    barrett: 0.95,
+    barrett: 0.85,
     sv98: 1,
     mosin: 0.95,
     blr: 0.9,
@@ -511,7 +509,7 @@ const sniperStrengths: Record<string, number> = {
 const gunStrengths: Record<string, number> = {
     spas12: 0.9,
     m870: 0.3,
-    barrett: 0.95,
+    barrett: 0.8,
     sv98: 1,
     mosin: 0.9,
     model94: 0.9,
@@ -532,7 +530,7 @@ const gunStrengths: Record<string, number> = {
     m39: 0.1,
     deagle_dual: 0.2,
     famas: 0.28,
-    ash12: 0.7,
+    ash12: 0.0,
     an94: 0.5,
     bar: 0.0,
     p30l_dual: 0.75,
@@ -545,7 +543,7 @@ function getTotalGunStrength(primary: string, secondary: string): number {
     if (primary == "spas12") {
         switch (secondary) {
             case "barrett":
-                return 0.95;
+                return 0.9;
             case "sv98":
                 return 1;
             case "mosin":
@@ -569,7 +567,7 @@ function getTotalGunStrength(primary: string, secondary: string): number {
             case "famas":
                 return 0.65;
             case "ash12":
-                return 0.8;
+                return 0.4;
             case "an94":
                 return 0.75;
             case "bar":
@@ -631,7 +629,7 @@ function getTotalGunStrength(primary: string, secondary: string): number {
             case "famas":
                 return 0.4;
             case "ash12":
-                return 0.5;
+                return 0.0;
             case "an94":
                 return 0.45;
             case "bar":
@@ -705,7 +703,6 @@ const meleeStrengths: Record<string, number> = {
 
 const gt = {
     goodSprays: [
-        { gun: "ash12", weight: 9 },
         { gun: "an94", weight: 10 },
         { gun: "qbb97", weight: 10 },
         { gun: "m249", weight: 3 },
@@ -716,6 +713,7 @@ const gt = {
         { gun: "grozas", weight: 1 },
     ],
     rifles: [
+        { weight: 2, gun: "ash12" },
         { weight: 2, gun: "m4a1" },
         { weight: 2, gun: "scorpion" },
         { weight: 2, gun: "grozas" },
@@ -791,7 +789,7 @@ export default class focedLootPlugin extends GamePlugin {
             initMovingTime: 25,
             minMovingTime: 15 ,
             movingTimeDecrement: 5 ,
-            movingZoneOffset: 1,
+            movingZoneOffset: 0.7,
             minRadius: 20,
         });
 

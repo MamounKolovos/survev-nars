@@ -3139,7 +3139,7 @@ export const GunDefs: Record<string, GunDef> = {
         barrelOffset: 0,
         recoilTime: 0.35,
         moveSpread: 3.25,
-        shotSpread: 3,
+        shotSpread: 0,
         bulletCount: 1,
         bulletType: "bullet_ash12",
         headshotMult: 2,
