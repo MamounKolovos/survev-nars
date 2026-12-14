@@ -458,7 +458,7 @@ export const BaseDefs: Record<string, BulletDef> = {
     bullet_ash12: {
         type: "bullet",
         damage: 24.5,
-        obstacleDamage: 1,
+        obstacleDamage: 1.5,
         falloff: 0.875,
         speed: 85,
         distance: 70,
